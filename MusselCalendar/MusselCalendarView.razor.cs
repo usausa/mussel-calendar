@@ -43,6 +43,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private List<DateOnly> shownDays = [];
 
+    private List<TimeColumn> columns = [];
+
     private List<BarSegment> allDayBars = [];
 
     private List<TimedSegment> timed = [];
@@ -89,6 +91,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     [Parameter]
     public IReadOnlyList<CalendarItem> Items { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<CalendarResource> Resources { get; set; } = [];
 
     [Parameter]
     public Func<DateOnly, CalendarDayMark?>? DayMark { get; set; }
@@ -193,6 +198,10 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private bool IsDual => SecondaryOffset.HasValue;
 
+    private bool HasResources => Resources.Count > 0;
+
+    private string? GutterStyle => HasResources ? "grid-row: 1 / span 2" : null;
+
     private string TimeGridClass => IsDual ? "mc-timegrid mc-dual" : "mc-timegrid";
 
     private DateOnly YearFocusDay => (yearFocus is { } day) && range.Contains(day) ? day : range.Contains(Date) ? Date : range.Start;
@@ -228,6 +237,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         range = CalendarRange.Of(View, Date, FirstDayOfWeek, DayCount, HiddenDays);
         shownDays = CalendarLayout.DaysOf(range.Start, range.Days, View is CalendarViewKind.Week or CalendarViewKind.Days ? HiddenDays : null);
         weeks.Clear();
+        columns = [];
         allDayBars = [];
         timed = [];
         allDayLanes = 0;
@@ -246,8 +256,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
                 dayCounts = CalendarLayout.CountDays(Items, range);
                 break;
             default:
-                allDayBars = CalendarLayout.BuildBars(Items.Where(CalendarLayout.InAllDayLane), shownDays, out allDayLanes);
-                timed = CalendarLayout.BuildTimed(Items, shownDays, SlotMinutes, OverlapMode);
+                columns = CalendarLayout.ColumnsOf(shownDays, Resources);
+                allDayBars = HasResources
+                    ? CalendarLayout.BuildResourceBars([.. Items.Where(CalendarLayout.InAllDayLane)], shownDays, Resources, out allDayLanes)
+                    : CalendarLayout.BuildBars(Items.Where(CalendarLayout.InAllDayLane), shownDays, out allDayLanes);
+                timed = CalendarLayout.BuildTimed(Items, columns, SlotMinutes, OverlapMode);
                 break;
         }
     }
@@ -298,28 +311,28 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         self?.Dispose();
     }
 
-    internal async Task OnSelectAsync(string start, string until, bool allDay, double left, double top, double width, double height)
+    internal async Task OnSelectAsync(string start, string until, bool allDay, double left, double top, double width, double height, string? resource)
     {
         if (!ReadOnly && TryParse(start, out var begin) && TryParse(until, out var end))
         {
-            await RangeSelected.InvokeAsync(new CalendarSelectEventArgs(begin, end, allDay, new CalendarAnchor(left, top, width, height))).ConfigureAwait(true);
+            await RangeSelected.InvokeAsync(new CalendarSelectEventArgs(begin, end, allDay, new CalendarAnchor(left, top, width, height), KnownResource(resource))).ConfigureAwait(true);
         }
     }
 
-    internal async Task OnItemClickAsync(string id, double left, double top, double width, double height)
+    internal async Task OnItemClickAsync(string id, double left, double top, double width, double height, string? resource)
     {
         if (Find(id) is { } item)
         {
-            await ItemClicked.InvokeAsync(new CalendarItemEventArgs(item, new CalendarAnchor(left, top, width, height))).ConfigureAwait(true);
+            await ItemClicked.InvokeAsync(new CalendarItemEventArgs(item, new CalendarAnchor(left, top, width, height), KnownResource(resource))).ConfigureAwait(true);
         }
     }
 
-    internal async Task OnMoveAsync(string id, string start, string? until, bool allDay)
+    internal async Task OnMoveAsync(string id, string start, string? until, bool allDay, string? from, string? to)
     {
         var item = Find(id);
         if ((item is not null) && !item.ReadOnly && !ReadOnly && TryParse(start, out var begin) && TryEnd(item, begin, until, out var end))
         {
-            await ItemChanged.InvokeAsync(new CalendarItemChangeEventArgs(item, DateTime.SpecifyKind(begin, item.Start.Kind), end, allDay)).ConfigureAwait(true);
+            await ItemChanged.InvokeAsync(new CalendarItemChangeEventArgs(item, DateTime.SpecifyKind(begin, item.Start.Kind), end, allDay, MoveResource(item, from, to))).ConfigureAwait(true);
         }
     }
 
@@ -332,11 +345,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         }
     }
 
-    internal Task OnShiftAsync(string id, int days, int minutes) =>
-        Find(id) is { } item ? ShiftAsync(item, ((Int128)days * TimeSpan.TicksPerDay) + ((Int128)minutes * TimeSpan.TicksPerMinute)) : Task.CompletedTask;
+    internal Task OnShiftAsync(string id, int days, int minutes, string? from, string? to) =>
+        Find(id) is { } item ? ShiftAsync(item, ((Int128)days * TimeSpan.TicksPerDay) + ((Int128)minutes * TimeSpan.TicksPerMinute), MoveResource(item, from, to)) : Task.CompletedTask;
 
     internal Task OnStepAsync(string id, int direction) =>
-        Find(id) is { } item ? ShiftAsync(item, (Int128)StepDays(CalendarLayout.FirstDay(item), direction) * TimeSpan.TicksPerDay) : Task.CompletedTask;
+        Find(id) is { } item ? ShiftAsync(item, (Int128)StepDays(CalendarLayout.FirstDay(item), direction) * TimeSpan.TicksPerDay, item.ResourceIds) : Task.CompletedTask;
 
     internal async Task OnExtendAsync(string id, int minutes)
     {
@@ -484,13 +497,32 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             StateHasChanged();
         });
 
-    private async Task ShiftAsync(CalendarItem item, Int128 offset)
+    private async Task ShiftAsync(CalendarItem item, Int128 offset, IReadOnlyList<string> resourceIds)
     {
+        if ((offset == 0) && ReferenceEquals(resourceIds, item.ResourceIds))
+        {
+            return;
+        }
+
         if (!item.ReadOnly && !ReadOnly && TryShift(item.Start, offset, out var start) && TryShift(item.End, offset, out var end))
         {
-            await ItemChanged.InvokeAsync(new CalendarItemChangeEventArgs(item, start, end, item.AllDay)).ConfigureAwait(true);
+            await ItemChanged.InvokeAsync(new CalendarItemChangeEventArgs(item, start, end, item.AllDay, resourceIds)).ConfigureAwait(true);
         }
     }
+
+    private IReadOnlyList<string> MoveResource(CalendarItem item, string? from, string? to)
+    {
+        var ids = item.ResourceIds;
+        if ((from is null) || (KnownResource(to) is not { } target) || String.Equals(from, target, StringComparison.Ordinal) || !ids.Contains(from) || ids.Contains(target))
+        {
+            return ids;
+        }
+
+        return [.. ids.Select(x => String.Equals(x, from, StringComparison.Ordinal) ? target : x)];
+    }
+
+    private string? KnownResource(string? id) =>
+        (id is not null) && Resources.Any(x => String.Equals(x.Id, id, StringComparison.Ordinal)) ? id : null;
 
     private int StepDays(DateOnly first, int direction)
     {
@@ -547,7 +579,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string? KeyOf(CalendarItem item) => repeatedIds.Contains(item.Id) ? null : item.Id;
 
-    private static string ColorStyle(CalendarItem item) => (item.Color is { } color) && CalendarColor.IsSafe(color) ? $"--mc-color: {color};" : string.Empty;
+    private static string ColorStyle(CalendarItem item, CalendarResource? resource = null) =>
+        (item.Color is { } color) && CalendarColor.IsSafe(color) ? $"--mc-color: {color};" : ResourceColor(resource);
+
+    private static string ResourceColor(CalendarResource? resource) =>
+        (resource?.Color is { } color) && CalendarColor.IsSafe(color) ? $"--mc-color: {color};" : string.Empty;
 
     private void FindRepeatedIds()
     {
@@ -660,12 +696,20 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private static string MonthBarClass(BarSegment bar) => IsChip(bar) ? "mc-bar mc-chip" : BarClass(bar);
 
     private static string BarStyle(BarSegment bar, int columnOffset, int laneOffset) =>
-        String.Create(CultureInfo.InvariantCulture, $"grid-column: {bar.Column + columnOffset} / span {bar.Span}; grid-row: {bar.Lane + laneOffset}; {ColorStyle(bar.Item)}");
+        String.Create(CultureInfo.InvariantCulture, $"grid-column: {bar.Column + columnOffset} / span {bar.Span}; grid-row: {bar.Lane + laneOffset}; {ColorStyle(bar.Item, bar.Resource)}");
+
+    private string? BarKey(BarSegment bar) => bar.Resource is null ? KeyOf(bar.Item) : null;
+
+    private string? DayHeadStyle(int index) =>
+        HasResources ? String.Create(CultureInfo.InvariantCulture, $"grid-row: 1; grid-column: {(index * Resources.Count) + 2} / span {Resources.Count}") : null;
+
+    private static string ResourceHeadStyle(int index, CalendarResource resource) =>
+        String.Create(CultureInfo.InvariantCulture, $"grid-row: 2; grid-column: {index + 2}; {ResourceColor(resource)}");
 
     private string EventClass(TimedSegment segment) =>
         (segment.EndMinute - segment.StartMinute) * HourHeight / 60.0 < ShortHeight ? "mc-event mc-short" : "mc-event";
 
-    private string EventStyle(TimedSegment segment)
+    private string EventStyle(TimedSegment segment, CalendarResource? resource)
     {
         var top = segment.StartMinute * HourHeight / 60.0;
         var height = Math.Max((segment.EndMinute - segment.StartMinute) * HourHeight / 60.0, 14);
@@ -673,7 +717,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         var width = segment.Width * 100;
         return String.Create(
             CultureInfo.InvariantCulture,
-            $"top: {top:0.##}px; height: {height:0.##}px; left: calc({left:0.##}% + 1px); width: calc({width:0.##}% - 4px); z-index: {segment.Layer + 1}; {ColorStyle(segment.Item)}");
+            $"top: {top:0.##}px; height: {height:0.##}px; left: calc({left:0.##}% + 1px); width: calc({width:0.##}% - 4px); z-index: {segment.Layer + 1}; {ColorStyle(segment.Item, resource)}");
     }
 
     private string NowTop() => (Now.TimeOfDay.TotalMinutes * HourHeight / 60.0).ToString("0.##", CultureInfo.InvariantCulture);

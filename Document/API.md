@@ -12,6 +12,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `FirstDayOfWeek` | `DayOfWeek` | `Sunday` | The first day of `Week`, `Month` and `Year` |
 | `HiddenDays` | `IReadOnlyCollection<DayOfWeek>` | empty | Days of the week that `Week`, `Days` and `Month` leave out, such as Saturday and Sunday; `Days` shows `DayCount` days from `Date` without them, and `Day` shows any day. An item over them shows on the shown days; every day given hides none |
 | `Items` | `IReadOnlyList<CalendarItem>` | empty | The items to show |
+| `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
 | `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid |
 | `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, and of an all-day item dropped on the time grid |
@@ -39,13 +40,14 @@ The view does not convert time zones: give `SecondaryOffset` for the shown range
 
 | Name | Arguments | Description |
 |---|---|---|
-| `RangeSelected` | `CalendarSelectEventArgs` | A click or a drag on empty space, with `Start`, `End`, `AllDay` and `Anchor` |
-| `ItemClicked` | `CalendarItemEventArgs` | A click, a tap, Enter or Space on an item, with `Item` and `Anchor` |
-| `ItemChanged` | `CalendarItemChangeEventArgs` | A move or a resize, with `Item` and the new `Start`, `End` and `AllDay`; a move in the time grid, or of a timed item from the all-day lane to it, keeps the length and a resize keeps `Start`, to the tick |
+| `RangeSelected` | `CalendarSelectEventArgs` | A click or a drag on empty space, with `Start`, `End`, `AllDay`, `Anchor` and `ResourceId` |
+| `ItemClicked` | `CalendarItemEventArgs` | A click, a tap, Enter or Space on an item, with `Item`, `Anchor` and `ResourceId` |
+| `ItemChanged` | `CalendarItemChangeEventArgs` | A move or a resize, with `Item` and the new `Start`, `End`, `AllDay` and `ResourceIds`; a move in the time grid, or of a timed item from the all-day lane to it, keeps the length and a resize keeps `Start`, to the tick |
 | `MoreClicked` | `CalendarMoreEventArgs` | The hidden items of a month cell, with `Day`, every item of the day in `Items`, and `Anchor` |
 | `DayClicked` | `DateOnly` | The date of a day header, a month cell, a schedule day or a day of the year view |
 
 `ItemChanged` does not change the item. Set the new values on the item to accept them; otherwise the item stays where it was.  
+`ResourceId` is the resource of the column, and `null` without `Resources`. A range selected in a column stays in the columns of its resource. A move to a column of another resource gives `ResourceIds` with the resource of the column it left replaced by the new one; when the item already has the new one, or without `Resources`, `ResourceIds` stays as it is.  
 Read-only items raise `ItemClicked` only. With `ReadOnly`, every item does so, and `RangeSelected` is not raised; dates and hidden counts still raise their events.  
 `Anchor` (`CalendarAnchor` with `Left`, `Top`, `Width` and `Height`) is the place of the item, the range or the hidden count in the viewport, for a popup.  
 An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor event. The same goes for `DateChanged` and `MonthChanged` of `MusselMiniMonth`.  
@@ -56,7 +58,7 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 |---|---|---|---|
 | Select a range | Click, or drag on empty space | Tap, or long press and drag | |
 | Open an item | Click | Tap | Enter or Space |
-| Move an item | Drag | Long press and drag | Alt+Left or Right to the previous or next shown day, Alt+Up or Down by a slot |
+| Move an item | Drag | Long press and drag | Alt+Left or Right to the previous or next shown day, Alt+Up or Down by a slot, Alt+Shift+Left or Right to the column of the previous or next resource |
 | Change the end | Drag the bottom edge | Long press on the bottom edge and drag | Alt+Shift+Up or Down |
 | Cancel a drag | Esc | | |
 
@@ -96,8 +98,21 @@ The days are an ARIA grid like the date picker of the WAI-ARIA Authoring Practic
 | `AllDay` | Shows the item in the all-day lane |
 | `Color` | A CSS color of up to 64 characters; `--mussel-calendar-event` when `null`, empty, longer, with `url(`, or with characters other than ASCII letters and digits, space and `# ( ) , . % - /`. A value of these characters that is not a color makes the background transparent |
 | `ReadOnly` | The item cannot be moved or resized |
+| `ResourceIds` | `Id`s of the resources whose columns show the item. With `Resources`, `Day`, `Week` and `Days` show only the items with one of them; the other views show every item |
 
 Timed items of 24 hours or more are shown in the all-day lane, and timed items over midnight are split by day.  
+
+## 👥 CalendarResource
+
+A person, a room or a calendar shown side by side in `Day`, `Week` and `Days`.  
+
+| Name | Description |
+|---|---|
+| `Id` | Required and unique in `Resources`; the value of `ResourceIds` and `ResourceId` |
+| `Title` | Required. The name above its columns, also shown as a tooltip |
+| `Color` | A CSS color with the limits of `Color` of `CalendarItem`, for the band under the name and for items without `Color` in its columns |
+
+Each day gets one column per resource in the order of `Resources`, under the header of the day, and the columns share the width of the view. An all-day item over several days is cut at each day. An item without `Color` takes `Color` of the resource of each column, so one item in two columns can have two colors.  
 
 ## 🏷️ CalendarDayMark
 

@@ -574,6 +574,113 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         Assert.Equal(app.BaseAddress, sample.Page.Url);
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task CalendarsSideBySideSplitEachDayIntoTheirColumns(string mode)
+    {
+        var sample = await OpenSideBySideAsync(mode);
+        var heads = sample.Calendar.Locator(".mc-resource-head");
+        var meeting = sample.Item("打ち合わせ");
+        await Expect(heads).ToHaveCountAsync(21);
+        await Expect(heads.Nth(0)).ToHaveTextAsync("仕事");
+        await Expect(heads.Nth(1)).ToHaveTextAsync("個人");
+        await Expect(heads.Nth(2)).ToHaveTextAsync("祝日");
+        await Expect(meeting).ToHaveCountAsync(2);
+        await Expect(meeting.Nth(0)).ToHaveAttributeAsync("data-resource", "仕事");
+        await Expect(meeting.Nth(1)).ToHaveAttributeAsync("data-resource", "個人");
+
+        await sample.Page.GetByLabel("個人").UncheckAsync();
+
+        await Expect(heads).ToHaveCountAsync(14);
+        await Expect(meeting).ToHaveCountAsync(1);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task AnItemDraggedToAnotherCalendarMovesThere(string mode)
+    {
+        var sample = await OpenSideBySideAsync(mode);
+        var lunch = sample.Item("ランチ").First;
+        await Expect(lunch).ToHaveAttributeAsync("data-resource", "個人");
+        var start = await lunch.GetAttributeAsync("data-start") ?? string.Empty;
+        var date = await lunch.EvaluateAsync<string>("element => element.closest('.mc-column').dataset.date");
+
+        await DragAsync(sample, lunch, sample.Calendar.Locator($".mc-column[data-date='{date}'][data-resource='仕事']"), 8);
+
+        await Expect(lunch).ToHaveAttributeAsync("data-resource", "仕事");
+        await Expect(lunch).ToHaveAttributeAsync("data-start", start);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task AnAllDayItemDraggedToAnotherCalendarMovesThere(string mode)
+    {
+        var sample = await OpenSideBySideAsync(mode);
+        var birthday = sample.Item("誕生日").First;
+        await Expect(birthday).ToHaveAttributeAsync("data-resource", "個人");
+        var first = await birthday.GetAttributeAsync("data-first") ?? string.Empty;
+
+        await DragAsync(sample, birthday, sample.Calendar.Locator($".mc-allday-cell[data-date='{first}'][data-resource='仕事']"), 10);
+
+        await Expect(birthday).ToHaveAttributeAsync("data-resource", "仕事");
+        await Expect(birthday).ToHaveAttributeAsync("data-first", first);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task AltShiftArrowsMoveAnItemToTheNextCalendar(string mode)
+    {
+        var sample = await OpenSideBySideAsync(mode);
+        var lunch = sample.Item("ランチ").First;
+        await Expect(lunch).ToHaveAttributeAsync("data-resource", "個人");
+
+        await lunch.PressAsync("Alt+Shift+ArrowLeft");
+        await Expect(lunch).ToHaveAttributeAsync("data-resource", "仕事");
+        await Expect(sample.Calendar.Locator(".mc-event:focus")).ToHaveAttributeAsync("data-resource", "仕事");
+        await lunch.PressAsync("Alt+Shift+ArrowLeft");
+        await lunch.PressAsync("Alt+Shift+ArrowRight");
+
+        await Expect(lunch).ToHaveAttributeAsync("data-resource", "個人");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task ARangeInACalendarColumnChoosesThatCalendar(string mode)
+    {
+        var sample = await OpenSideBySideAsync(mode);
+        var page = sample.Page;
+        var lunch = sample.Item("ランチ").First;
+        await Expect(lunch).ToBeVisibleAsync();
+        var date = await lunch.EvaluateAsync<string>("element => element.closest('.mc-column').dataset.date");
+        var column = await sample.Calendar.Locator($".mc-column[data-date='{date}'][data-resource='個人']").BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var item = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+
+        await page.Mouse.ClickAsync(column.X + (column.Width / 2), item.Y + item.Height + 60);
+
+        await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "個人" })).ToBeCheckedAsync();
+    }
+
+    private static async Task DragAsync(SamplePage sample, ILocator item, ILocator target, float offset)
+    {
+        var page = sample.Page;
+        var from = await item.BoundingBoxAsync().ConfigureAwait(true) ?? throw new InvalidOperationException("The item is not shown.");
+        var to = await target.BoundingBoxAsync().ConfigureAwait(true) ?? throw new InvalidOperationException("The target is not shown.");
+        var y = from.Y + offset;
+        await page.Mouse.MoveAsync(from.X + (from.Width / 2), y).ConfigureAwait(true);
+        await page.Mouse.DownAsync().ConfigureAwait(true);
+        await page.Mouse.MoveAsync(to.X + (to.Width / 2), y, new() { Steps = 5 }).ConfigureAwait(true);
+        await page.Mouse.UpAsync().ConfigureAwait(true);
+    }
+
+    private async Task<SamplePage> OpenSideBySideAsync(string mode)
+    {
+        var sample = await OpenAsync(mode).ConfigureAwait(true);
+        await sample.Page.GetByLabel("カレンダーの並べ方").SelectOptionAsync("1").ConfigureAwait(true);
+        await sample.ShowAsync("週").ConfigureAwait(true);
+        await Expect(sample.Calendar.Locator(".mc-resource-head").First).ToBeVisibleAsync().ConfigureAwait(true);
+        return sample;
+    }
+
     private async Task<SamplePage> OpenAsync(string mode, bool touch = false, bool clock = false) =>
         opened = await app.OpenAsync(string.Empty, mode, touch, clock).ConfigureAwait(true);
 }

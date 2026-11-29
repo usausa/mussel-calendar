@@ -27,7 +27,7 @@ public static class SampleData
         new("祝日", "#E02F44", true)
     ];
 
-    public static IEnumerable<(CalendarItem Item, SampleCalendar Calendar)> CreateItems(IReadOnlyList<SampleCalendar> calendars, DateOnly today)
+    public static IEnumerable<CalendarItem> CreateItems(IReadOnlyList<SampleCalendar> calendars, DateOnly today)
     {
         var work = calendars[0];
         var home = calendars[1];
@@ -40,6 +40,7 @@ public static class SampleData
         yield return builder.Timed(work, "1on1", 1, 11, 11.5);
         yield return builder.Timed(work, "朝会", 1, 9, 9.25);
         yield return builder.Timed(home, "ランチ", 2, 12, 13);
+        yield return builder.Shared([work, home], "打ち合わせ", 2, 15, 16);
         yield return builder.Timed(work, "研修", 2, 9, 33);
         yield return builder.AllDay(work, "出張", 3, 3, false);
         yield return builder.Timed(work, "夜間作業", 4, 22, 26);
@@ -66,24 +67,38 @@ public static class SampleData
             this.week = week;
         }
 
-        public (CalendarItem Item, SampleCalendar Calendar) Timed(SampleCalendar calendar, string title, int day, double startHour, double endHour)
+        public CalendarItem Timed(SampleCalendar calendar, string title, int day, double startHour, double endHour)
         {
             var start = week.AddDays(day).ToDateTime(TimeOnly.MinValue);
-            return (new CalendarItem
+            return new CalendarItem
             {
                 Id = NextId(),
                 Title = title,
                 Start = start.AddHours(startHour),
                 End = start.AddHours(endHour),
                 Color = calendar.Color,
-                ReadOnly = calendar.ReadOnly
-            }, calendar);
+                ReadOnly = calendar.ReadOnly,
+                ResourceIds = [calendar.Name]
+            };
         }
 
-        public (CalendarItem Item, SampleCalendar Calendar) AllDay(SampleCalendar calendar, string title, int day, int days, bool readOnly)
+        public CalendarItem Shared(IEnumerable<SampleCalendar> calendars, string title, int day, double startHour, double endHour)
         {
             var start = week.AddDays(day).ToDateTime(TimeOnly.MinValue);
-            return (new CalendarItem
+            return new CalendarItem
+            {
+                Id = NextId(),
+                Title = title,
+                Start = start.AddHours(startHour),
+                End = start.AddHours(endHour),
+                ResourceIds = [.. calendars.Select(static x => x.Name)]
+            };
+        }
+
+        public CalendarItem AllDay(SampleCalendar calendar, string title, int day, int days, bool readOnly)
+        {
+            var start = week.AddDays(day).ToDateTime(TimeOnly.MinValue);
+            return new CalendarItem
             {
                 Id = NextId(),
                 Title = title,
@@ -91,8 +106,9 @@ public static class SampleData
                 End = start.AddDays(days),
                 AllDay = true,
                 Color = calendar.Color,
-                ReadOnly = readOnly || calendar.ReadOnly
-            }, calendar);
+                ReadOnly = readOnly || calendar.ReadOnly,
+                ResourceIds = [calendar.Name]
+            };
         }
 
         private string NextId() => (++number).ToString(CultureInfo.InvariantCulture);

@@ -21,8 +21,6 @@ public sealed partial class CalendarPage
 
     private readonly List<CalendarItem> items = [];
 
-    private readonly Dictionary<string, SampleCalendar> owners = new(StringComparer.Ordinal);
-
     private readonly HashSet<DateOnly> holidays = [];
 
     private CalendarViewKind view = CalendarViewKind.Month;
@@ -34,6 +32,8 @@ public sealed partial class CalendarPage
     private CalendarOverlapMode overlapMode = CalendarOverlapMode.Columns;
 
     private bool weekendHidden;
+
+    private bool sideBySide;
 
     private bool secondary;
 
@@ -53,7 +53,10 @@ public sealed partial class CalendarPage
 
     private CalendarRange Range => CalendarRange.Of(view, date, firstDayOfWeek, DayCount, HiddenDays);
 
-    private List<CalendarItem> VisibleItems => [.. items.Where(x => owners[x.Id].Visible)];
+    private List<CalendarItem> VisibleItems => [.. items.Where(x => x.ResourceIds.Any(id => CalendarOf(id)?.Visible == true))];
+
+    private List<CalendarResource> Resources =>
+        sideBySide ? [.. calendars.Where(static x => x.Visible).Select(static x => new CalendarResource { Id = x.Name, Title = x.Name, Color = x.Color })] : [];
 
     private SampleCalendar HolidayCalendar => calendars[2];
 
@@ -112,11 +115,10 @@ public sealed partial class CalendarPage
 
     protected override void OnInitialized()
     {
-        foreach (var (item, calendar) in SampleData.CreateItems(calendars, DateOnly.FromDateTime(DateTime.Today)))
+        foreach (var item in SampleData.CreateItems(calendars, DateOnly.FromDateTime(DateTime.Today)))
         {
             items.Add(item);
-            owners[item.Id] = calendar;
-            if (ReferenceEquals(calendar, HolidayCalendar))
+            if (item.ResourceIds.Contains(HolidayCalendar.Name))
             {
                 holidays.Add(DateOnly.FromDateTime(item.Start));
             }
@@ -147,6 +149,8 @@ public sealed partial class CalendarPage
 
     private void OnWeekendChanged(ChangeEventArgs e) => weekendHidden = (string?)e.Value == "1";
 
+    private void OnLayoutChanged(ChangeEventArgs e) => sideBySide = (string?)e.Value == "1";
+
     private void OnSecondaryChanged(ChangeEventArgs e) => secondary = (string?)e.Value == "1";
 
     private void OnReadOnlyChanged(ChangeEventArgs e) => readOnly = (string?)e.Value == "1";
@@ -171,6 +175,10 @@ public sealed partial class CalendarPage
         Close();
         draft = e;
         draftTitle = string.Empty;
+        if ((e.ResourceId is { } id) && (CalendarOf(id) is { ReadOnly: false } calendar))
+        {
+            draftCalendar = calendar;
+        }
     }
 
     private void OnDraftKeyDown(KeyboardEventArgs e)
@@ -200,10 +208,10 @@ public sealed partial class CalendarPage
             Start = draft.Start,
             End = draft.End,
             AllDay = draft.AllDay,
-            Color = calendar.Color
+            Color = calendar.Color,
+            ResourceIds = [calendar.Name]
         };
         items.Add(item);
-        owners[item.Id] = calendar;
         Close();
     }
 
@@ -213,11 +221,22 @@ public sealed partial class CalendarPage
         selected = e;
     }
 
-    private static void OnItemChanged(CalendarItemChangeEventArgs e)
+    private void OnItemChanged(CalendarItemChangeEventArgs e)
     {
-        e.Item.Start = e.Start;
-        e.Item.End = e.End;
-        e.Item.AllDay = e.AllDay;
+        var item = e.Item;
+        if (e.ResourceIds.Any(id => !item.ResourceIds.Contains(id) && (CalendarOf(id)?.ReadOnly ?? true)))
+        {
+            return;
+        }
+
+        item.Start = e.Start;
+        item.End = e.End;
+        item.AllDay = e.AllDay;
+        if (!item.ResourceIds.SequenceEqual(e.ResourceIds))
+        {
+            item.ResourceIds = e.ResourceIds;
+            item.Color = e.ResourceIds.Count == 1 ? CalendarOf(e.ResourceIds[0])?.Color : null;
+        }
     }
 
     private void OnMoreClicked(CalendarMoreEventArgs e)
@@ -238,7 +257,6 @@ public sealed partial class CalendarPage
         if (selected is not null)
         {
             items.Remove(selected.Item);
-            owners.Remove(selected.Item.Id);
         }
 
         Close();
@@ -251,7 +269,9 @@ public sealed partial class CalendarPage
         more = null;
     }
 
-    private string CalendarName(CalendarItem item) => owners.TryGetValue(item.Id, out var calendar) ? calendar.Name : string.Empty;
+    private static string CalendarName(CalendarItem item) => String.Join("・", item.ResourceIds);
+
+    private SampleCalendar? CalendarOf(string name) => calendars.FirstOrDefault(x => String.Equals(x.Name, name, StringComparison.Ordinal));
 
     private static string PopupStyle(CalendarAnchor anchor)
     {

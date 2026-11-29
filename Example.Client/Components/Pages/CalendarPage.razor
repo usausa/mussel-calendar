@@ -21,6 +21,10 @@
             <option value="0">週末も出す</option>
             <option value="1">週末を隠す</option>
         </select>
+        <select class="app-select" aria-label="カレンダーの並べ方" value="@(sideBySide ? "1" : "0")" @onchange="OnLayoutChanged">
+            <option value="0">カレンダーを重ねる</option>
+            <option value="1">カレンダーを並べる</option>
+        </select>
         <select class="app-select" aria-label="2 つ目の目盛り" value="@(secondary ? "1" : "0")" @onchange="OnSecondaryChanged">
             <option value="0">目盛り 1 つ</option>
             <option value="1">UTC も出す</option>
@@ -60,6 +64,7 @@
                             OverlapMode="overlapMode"
                             ReadOnly="readOnly"
                             Items="VisibleItems"
+                            Resources="Resources"
                             DayMark="MarkOf"
                             AllDayText="終日"
                             MoreFormat="他 {0} 件"

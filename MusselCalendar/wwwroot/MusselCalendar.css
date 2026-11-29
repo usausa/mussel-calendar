@@ -106,6 +106,17 @@
     color: var(--mussel-calendar-today-text);
 }
 
+.mussel-calendar .mc-resource-head {
+    overflow: hidden;
+    padding: 0 4px 4px;
+    border-bottom: 3px solid var(--mc-color, transparent);
+    color: var(--mussel-calendar-text);
+    font-size: 11px;
+    text-align: center;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
 .mussel-calendar .mc-allday {
     grid-template-rows: repeat(var(--mc-lanes), var(--mussel-calendar-lane-height));
     row-gap: 2px;

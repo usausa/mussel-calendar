@@ -5,20 +5,21 @@ using Microsoft.JSInterop;
 internal sealed class CalendarScriptBridge(MusselCalendarView view)
 {
     [JSInvokable]
-    public Task OnSelectAsync(string start, string until, bool allDay, double left, double top, double width, double height) =>
-        RunAsync(() => view.OnSelectAsync(start, until, allDay, left, top, width, height));
+    public Task OnSelectAsync(string start, string until, bool allDay, double left, double top, double width, double height, string? resource) =>
+        RunAsync(() => view.OnSelectAsync(start, until, allDay, left, top, width, height, resource));
 
     [JSInvokable]
-    public Task OnItemClickAsync(string id, double left, double top, double width, double height) => RunAsync(() => view.OnItemClickAsync(id, left, top, width, height));
+    public Task OnItemClickAsync(string id, double left, double top, double width, double height, string? resource) =>
+        RunAsync(() => view.OnItemClickAsync(id, left, top, width, height, resource));
 
     [JSInvokable]
-    public Task OnMoveAsync(string id, string start, string? until, bool allDay) => RunAsync(() => view.OnMoveAsync(id, start, until, allDay));
+    public Task OnMoveAsync(string id, string start, string? until, bool allDay, string? from, string? to) => RunAsync(() => view.OnMoveAsync(id, start, until, allDay, from, to));
 
     [JSInvokable]
     public Task OnResizeAsync(string id, string until) => RunAsync(() => view.OnResizeAsync(id, until));
 
     [JSInvokable]
-    public Task OnShiftAsync(string id, int days, int minutes) => RunAsync(() => view.OnShiftAsync(id, days, minutes));
+    public Task OnShiftAsync(string id, int days, int minutes, string? from, string? to) => RunAsync(() => view.OnShiftAsync(id, days, minutes, from, to));
 
     [JSInvokable]
     public Task OnStepAsync(string id, int direction) => RunAsync(() => view.OnStepAsync(id, direction));

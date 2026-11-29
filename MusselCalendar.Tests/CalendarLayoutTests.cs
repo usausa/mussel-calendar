@@ -175,6 +175,47 @@ public sealed class CalendarLayoutTests
         return (bar.Column, bar.Span, bar.Lane, bar.IsStart, bar.IsEnd);
     }
 
+    [Fact]
+    public void ResourceColumnsGoInsideEachDay()
+    {
+        CalendarResource[] resources = [new() { Id = "r1", Title = "r1" }, new() { Id = "r2", Title = "r2" }];
+
+        var columns = CalendarLayout.ColumnsOf([Monday, Monday.AddDays(1)], resources);
+
+        Assert.Equal([(Monday, "r1"), (Monday, "r2"), (Monday.AddDays(1), "r1"), (Monday.AddDays(1), "r2")], columns.Select(static x => (x.Day, x.Resource?.Id)));
+    }
+
+    [Fact]
+    public void TimedItemsShowInEveryColumnOfTheirResources()
+    {
+        CalendarResource[] resources = [new() { Id = "r1", Title = "r1" }, new() { Id = "r2", Title = "r2" }];
+        var one = Timed("one", Monday, 9, 10);
+        one.ResourceIds = ["r2"];
+        var both = Timed("both", Monday, 11, 12);
+        both.ResourceIds = ["r1", "r2"];
+        var none = Timed("none", Monday, 13, 14);
+
+        var segments = CalendarLayout.BuildTimed([one, both, none], CalendarLayout.ColumnsOf([Monday], resources), 15, CalendarOverlapMode.Columns);
+
+        Assert.Equal([("both", 0), ("one", 1), ("both", 1)], segments.Select(static x => (x.Item.Id, x.Day)));
+    }
+
+    [Fact]
+    public void ResourceBarsAreCutByDayAndKeepTheirLanes()
+    {
+        CalendarResource[] resources = [new() { Id = "r1", Title = "r1" }, new() { Id = "r2", Title = "r2" }];
+        var trip = AllDay("trip", Monday, 2);
+        trip.ResourceIds = ["r2"];
+        var single = AllDay("single", Monday.AddDays(1), 1);
+        single.ResourceIds = ["r2"];
+
+        var bars = CalendarLayout.BuildResourceBars([trip, single], [Monday, Monday.AddDays(1)], resources, out var lanes);
+
+        Assert.Equal(2, lanes);
+        Assert.Equal([("trip", 1, 0, true, false), ("trip", 3, 0, false, true), ("single", 3, 1, true, true)], bars.Select(static x => (x.Item.Id, x.Column, x.Lane, x.IsStart, x.IsEnd)));
+        Assert.All(bars, static x => Assert.Equal((1, "r2"), (x.Span, x.Resource?.Id)));
+    }
+
     private static CalendarItem Timed(string id, DateOnly day, double startHour, double endHour)
     {
         var start = day.ToDateTime(TimeOnly.MinValue);

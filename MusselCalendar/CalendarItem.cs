@@ -15,4 +15,6 @@ public sealed class CalendarItem
     public string? Color { get; set; }
 
     public bool ReadOnly { get; set; }
+
+    public IReadOnlyList<string> ResourceIds { get; set; } = [];
 }

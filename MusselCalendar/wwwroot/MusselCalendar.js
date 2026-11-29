@@ -38,6 +38,11 @@ export const targetOf = (cell, e) => {
     return e.key === 'Home' ? '0001-01-01' : e.key === 'End' ? '9999-12-31' : null;
 };
 export const isMoveKey = (key) => MOVE_KEYS.includes(key);
+export const neighborResource = (ids, current, step) => {
+    const index = ids.indexOf(current);
+    const next = index < 0 ? -1 : index + step;
+    return (next >= 0) && (next < ids.length) ? ids[next] : null;
+};
 const stepOf = (cell, e) => {
     const date = cell.dataset.date;
     switch (e.key) {
@@ -247,7 +252,7 @@ class Calendar {
         if (entry) {
             if ((e.key === 'Enter') || (e.key === ' ')) {
                 e.preventDefault();
-                this.dotnet.invokeMethodAsync('OnItemClickAsync', entry.dataset.id, ...anchorOf(entry.getBoundingClientRect())).catch(() => { });
+                this.dotnet.invokeMethodAsync('OnItemClickAsync', entry.dataset.id, ...anchorOf(entry.getBoundingClientRect()), null).catch(() => { });
             }
             return;
         }
@@ -260,7 +265,7 @@ class Calendar {
         if ((e.key === 'Enter') || (e.key === ' ')) {
             e.preventDefault();
             if (!busy) {
-                this.dotnet.invokeMethodAsync('OnItemClickAsync', id, ...anchorOf(item.getBoundingClientRect())).catch(() => { });
+                this.dotnet.invokeMethodAsync('OnItemClickAsync', id, ...anchorOf(item.getBoundingClientRect()), item.dataset.resource ?? null).catch(() => { });
             }
             return;
         }
@@ -273,17 +278,39 @@ class Calendar {
             }
             return;
         }
+        const resource = item.dataset.resource ?? null;
+        let focus = resource;
         let call = null;
         if ((e.key === 'ArrowLeft') || (e.key === 'ArrowRight')) {
-            call = this.dotnet.invokeMethodAsync('OnStepAsync', id, e.key === 'ArrowLeft' ? -1 : 1);
+            const step = e.key === 'ArrowLeft' ? -1 : 1;
+            if (e.shiftKey && (resource !== null)) {
+                focus = neighborResource(this.resources(), resource, step);
+                if ((focus === null) || this.root.querySelector(`[data-id="${CSS.escape(id)}"][data-resource="${CSS.escape(focus)}"]`)) {
+                    e.preventDefault();
+                    return;
+                }
+                call = this.dotnet.invokeMethodAsync('OnShiftAsync', id, 0, 0, resource, focus);
+            } else {
+                call = this.dotnet.invokeMethodAsync('OnStepAsync', id, step);
+            }
         } else if (item.classList.contains('mc-event') && ((e.key === 'ArrowUp') || (e.key === 'ArrowDown'))) {
             const minutes = e.key === 'ArrowUp' ? -this.slot : this.slot;
-            call = e.shiftKey ? this.dotnet.invokeMethodAsync('OnExtendAsync', id, minutes) : this.dotnet.invokeMethodAsync('OnShiftAsync', id, 0, minutes);
+            call = e.shiftKey ? this.dotnet.invokeMethodAsync('OnExtendAsync', id, minutes) : this.dotnet.invokeMethodAsync('OnShiftAsync', id, 0, minutes, null, null);
         }
         if (call) {
             e.preventDefault();
-            this.settle(call, id);
+            this.settle(call, id, focus);
         }
+    }
+
+    resources() {
+        const ids = [];
+        for (const head of this.root.querySelectorAll('.mc-resource-head[data-resource]')) {
+            if (!ids.includes(head.dataset.resource)) {
+                ids.push(head.dataset.resource);
+            }
+        }
+        return ids;
     }
 
     yearKeyDown(e, cell) {
@@ -459,7 +486,7 @@ class Calendar {
             }
             return;
         }
-        const d = { kind: p.kind, item: p.item, x: p.x, y: p.y, originX: p.x, originY: p.y, moved: !p.touch, result: null };
+        const d = { kind: p.kind, item: p.item, x: p.x, y: p.y, originX: p.x, originY: p.y, moved: !p.touch, result: null, from: p.item?.dataset.resource ?? null };
         if (p.item) {
             d.id = p.item.dataset.id;
             d.start = p.item.dataset.start ? parse(p.item.dataset.start) : null;
@@ -473,7 +500,9 @@ class Calendar {
         } else if (d.kind === 'create-time') {
             d.anchor = this.timeAt(p.x, p.y, Math.floor);
         } else if (d.kind === 'create-day') {
-            d.anchorDate = this.cellAt(p.x, p.y)?.dataset.date ?? null;
+            const cell = this.cellAt(p.x, p.y);
+            d.anchorDate = cell?.dataset.date ?? null;
+            d.anchorResource = cell?.dataset.resource ?? null;
         } else if (d.kind === 'resize') {
             d.column = this.columnAt(p.item.getBoundingClientRect().left + 1);
         }
@@ -532,21 +561,23 @@ class Calendar {
             const anchor = d.anchor.minutes - base;
             const start = Math.min(anchor, minutes);
             const end = Math.min(Math.max(anchor, minutes) + this.slot, 1440);
-            d.result = { start: base + start, end: base + end, allDay: false };
+            d.result = { start: base + start, end: base + end, allDay: false, resource: d.anchor.column.element.dataset.resource ?? null };
             this.showTime(d.anchor.column, start, end, null);
         } else if ((d.kind === 'create-day') && d.anchorDate) {
             const date = this.cellAt(d.x, d.y)?.dataset.date ?? d.anchorDate;
             const reverse = dayDiff(d.anchorDate, date) < 0;
             const first = reverse ? date : d.anchorDate;
             const last = reverse ? d.anchorDate : date;
-            d.result = { start: dayStart(first), end: dayStart(addDays(last, 1)), allDay: true };
-            this.showDays(first, addDays(last, 1));
+            d.result = { start: dayStart(first), end: dayStart(addDays(last, 1)), allDay: true, resource: d.anchorResource };
+            this.showDays(first, addDays(last, 1), d.anchorResource);
         } else if (d.kind === 'move-time') {
             if (zone === 'allday') {
-                const date = this.cellAt(d.x, d.y)?.dataset.date;
+                const cell = this.cellAt(d.x, d.y);
+                const date = cell?.dataset.date;
                 if (date) {
-                    d.result = { start: dayStart(date), end: dayStart(addDays(date, 1)), allDay: true };
-                    this.showDays(date, addDays(date, 1));
+                    const resource = cell.dataset.resource ?? null;
+                    d.result = { start: dayStart(date), end: dayStart(addDays(date, 1)), allDay: true, resource };
+                    this.showDays(date, addDays(date, 1), resource);
                 }
                 return;
             }
@@ -557,26 +588,28 @@ class Calendar {
             const base = dayStart(at.column.element.dataset.date);
             const start = base + (Math.round((at.minutes - d.grab - base) / this.slot) * this.slot);
             const length = d.end - d.start;
-            d.result = { start, end: start + length, allDay: false };
+            d.result = { start, end: start + length, allDay: false, resource: at.column.element.dataset.resource ?? null };
             this.showTime(at.column, start - base, Math.min(start - base + length, 1440), d.item);
         } else if (d.kind === 'move-day') {
             if (zone === 'time') {
                 const at = this.timeAt(d.x, d.y, Math.floor);
                 if (at) {
                     const length = d.start === null ? this.defaultMinutes : d.end - d.start;
-                    d.result = { start: at.minutes, end: at.minutes + length, allDay: false, convert: true };
+                    d.result = { start: at.minutes, end: at.minutes + length, allDay: false, convert: true, resource: at.column.element.dataset.resource ?? null };
                     const base = dayStart(at.column.element.dataset.date);
                     this.showTime(at.column, at.minutes - base, Math.min(at.minutes - base + length, 1440), d.item);
                 }
                 return;
             }
-            const date = this.cellAt(d.x, d.y)?.dataset.date;
+            const cell = this.cellAt(d.x, d.y);
+            const date = cell?.dataset.date;
             if (date && d.grabDate) {
                 const shift = dayDiff(d.grabDate, date);
                 const first = d.item.dataset.first;
                 const days = Number(d.item.dataset.days) || 1;
-                d.result = { shift };
-                this.showDays(addDays(first, shift), addDays(first, shift + days));
+                const resource = cell.dataset.resource ?? null;
+                d.result = { shift, resource };
+                this.showDays(addDays(first, shift), addDays(first, shift + days), resource);
             }
         } else if ((d.kind === 'resize') && d.column) {
             d.column.rect = d.column.element.getBoundingClientRect();
@@ -629,15 +662,15 @@ class Calendar {
         this.hidePreviews(1);
     }
 
-    showDays(first, end) {
+    showDays(first, end, resource = null) {
         const rows = new Map();
         for (const cell of this.root.querySelectorAll('.mc-cell')) {
             const date = cell.dataset.date;
-            if ((dayDiff(first, date) < 0) || (dayDiff(date, end) <= 0)) {
+            if ((dayDiff(first, date) < 0) || (dayDiff(date, end) <= 0) || ((resource !== null) && (cell.dataset.resource !== resource))) {
                 continue;
             }
             const rect = cell.getBoundingClientRect();
-            const key = Math.round(rect.top);
+            const key = resource === null ? Math.round(rect.top) : `${Math.round(rect.top)}:${Math.round(rect.left)}`;
             const row = rows.get(key);
             if (row) {
                 row.left = Math.min(row.left, rect.left);
@@ -675,18 +708,18 @@ class Calendar {
         if (commit && r) {
             if ((d.kind === 'create-time') || (d.kind === 'create-day')) {
                 const rect = this.previews[0]?.getBoundingClientRect() ?? new DOMRect(d.x, d.y, 0, 0);
-                this.dotnet.invokeMethodAsync('OnSelectAsync', format(r.start), format(r.end), r.allDay, ...anchorOf(rect)).catch(() => { });
+                this.dotnet.invokeMethodAsync('OnSelectAsync', format(r.start), format(r.end), r.allDay, ...anchorOf(rect), r.resource ?? null).catch(() => { });
             } else if ((d.kind === 'move-day') && !r.convert) {
-                if (r.shift) {
-                    call = this.dotnet.invokeMethodAsync('OnShiftAsync', d.id, r.shift, 0);
+                if (r.shift || ((r.resource ?? null) !== d.from)) {
+                    call = this.dotnet.invokeMethodAsync('OnShiftAsync', d.id, r.shift, 0, d.from, r.resource ?? null);
                 }
             } else if (d.kind === 'resize') {
                 if (r.end !== d.end) {
                     call = this.dotnet.invokeMethodAsync('OnResizeAsync', d.id, format(r.end));
                 }
-            } else if ((r.start !== d.start) || (r.end !== d.end) || r.allDay || r.convert) {
+            } else if ((r.start !== d.start) || (r.end !== d.end) || r.allDay || r.convert || ((r.resource ?? null) !== d.from)) {
                 const keepsLength = (d.start !== null) && !r.allDay;
-                call = this.dotnet.invokeMethodAsync('OnMoveAsync', d.id, format(r.start), keepsLength ? null : format(r.end), r.allDay);
+                call = this.dotnet.invokeMethodAsync('OnMoveAsync', d.id, format(r.start), keepsLength ? null : format(r.end), r.allDay, d.from, r.resource ?? null);
             }
         }
         if (call) {
@@ -696,7 +729,7 @@ class Calendar {
         }
     }
 
-    settle(call, focusId) {
+    settle(call, focusId, focusResource = null) {
         const state = { done: false, observer: null };
         this.settling = state;
         const end = () => {
@@ -710,7 +743,9 @@ class Calendar {
             }
             this.restore();
             if (focusId) {
-                this.root.querySelector(`[data-id="${CSS.escape(focusId)}"]`)?.focus({ preventScroll: true });
+                const selector = `[data-id="${CSS.escape(focusId)}"]`;
+                const element = ((focusResource !== null) && this.root.querySelector(`${selector}[data-resource="${CSS.escape(focusResource)}"]`)) || this.root.querySelector(selector);
+                element?.focus({ preventScroll: true });
             }
         };
         state.observer = new MutationObserver(end);
@@ -730,7 +765,7 @@ class Calendar {
             return;
         }
         if (pending.item) {
-            this.dotnet.invokeMethodAsync('OnItemClickAsync', pending.item.dataset.id, ...anchorOf(pending.item.getBoundingClientRect())).catch(() => { });
+            this.dotnet.invokeMethodAsync('OnItemClickAsync', pending.item.dataset.id, ...anchorOf(pending.item.getBoundingClientRect()), pending.item.dataset.resource ?? null).catch(() => { });
             return;
         }
         if (pending.kind === 'create-time') {
@@ -738,13 +773,13 @@ class Calendar {
             if (at) {
                 const ppm = this.hourHeight / 60;
                 const top = at.column.rect.top + ((at.minutes - dayStart(at.column.element.dataset.date)) * ppm);
-                this.dotnet.invokeMethodAsync('OnSelectAsync', format(at.minutes), format(at.minutes + this.defaultMinutes), false, at.column.rect.left, top, at.column.rect.width, this.defaultMinutes * ppm).catch(() => { });
+                this.dotnet.invokeMethodAsync('OnSelectAsync', format(at.minutes), format(at.minutes + this.defaultMinutes), false, at.column.rect.left, top, at.column.rect.width, this.defaultMinutes * ppm, at.column.element.dataset.resource ?? null).catch(() => { });
             }
         } else if (pending.kind === 'create-day') {
             const cell = this.cellAt(pending.x, pending.y);
             if (cell) {
                 const date = cell.dataset.date;
-                this.dotnet.invokeMethodAsync('OnSelectAsync', `${date}T00:00:00`, `${addDays(date, 1)}T00:00:00`, true, ...anchorOf(cell.getBoundingClientRect())).catch(() => { });
+                this.dotnet.invokeMethodAsync('OnSelectAsync', `${date}T00:00:00`, `${addDays(date, 1)}T00:00:00`, true, ...anchorOf(cell.getBoundingClientRect()), cell.dataset.resource ?? null).catch(() => { });
             }
         }
     }
@@ -753,7 +788,7 @@ class Calendar {
         const entry = this.entryOf(e.target);
         if (entry) {
             e.preventDefault();
-            this.dotnet.invokeMethodAsync('OnItemClickAsync', entry.dataset.id, ...anchorOf(entry.getBoundingClientRect())).catch(() => { });
+            this.dotnet.invokeMethodAsync('OnItemClickAsync', entry.dataset.id, ...anchorOf(entry.getBoundingClientRect()), null).catch(() => { });
             return;
         }
         const more = e.target instanceof Element ? e.target.closest('.mc-more') : null;

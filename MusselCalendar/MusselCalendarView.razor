@@ -124,38 +124,46 @@
     }
     else
     {
-        <div class="@TimeGridClass" style="--mc-days: @shownDays.Count">
+        <div class="@TimeGridClass" style="--mc-days: @columns.Count">
             <div class="mc-head">
                 @if (IsDual)
                 {
-                    <div class="mc-zones">
+                    <div class="mc-zones" style="@GutterStyle">
                         <span title="@SecondaryTimeZoneText">@SecondaryTimeZoneText</span>
                         <span title="@TimeZoneText">@TimeZoneText</span>
                     </div>
                 }
                 else
                 {
-                    <div></div>
+                    <div style="@GutterStyle"></div>
                 }
-                @foreach (var day in shownDays)
+                @for (var i = 0; i < shownDays.Count; i++)
                 {
+                    var day = shownDays[i];
                     var mark = DayMark?.Invoke(day);
-                    <div class="@DayHeadClass(day)">
+                    <div class="@DayHeadClass(day)" style="@DayHeadStyle(i)">
                         <span class="mc-weekday">@WeekdayName(day)</span>
                         <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@DateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@day.Day</button>
                     </div>
                 }
+                @for (var i = 0; i < columns.Count; i++)
+                {
+                    if (columns[i].Resource is { } resource)
+                    {
+                        <div class="mc-resource-head" data-resource="@resource.Id" title="@resource.Title" style="@ResourceHeadStyle(i, resource)">@resource.Title</div>
+                    }
+                }
             </div>
             <div class="mc-allday" style="--mc-lanes: @Math.Max(allDayLanes, 1)">
                 <div class="mc-allday-label">@AllDayText</div>
-                @for (var i = 0; i < shownDays.Count; i++)
+                @for (var i = 0; i < columns.Count; i++)
                 {
-                    var day = shownDays[i];
-                    <div class="@AllDayCellClass(day)" data-date="@IsoDate(day)" style="grid-column: @(i + 2)"></div>
+                    var column = columns[i];
+                    <div class="@AllDayCellClass(column.Day)" data-date="@IsoDate(column.Day)" data-resource="@column.Resource?.Id" style="grid-column: @(i + 2)"></div>
                 }
                 @foreach (var bar in allDayBars)
                 {
-                    <div class="@BarClass(bar)" @key="KeyOf(bar.Item)" data-id="@bar.Item.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-start="@TimedStart(bar.Item)" data-end="@TimedEnd(bar.Item)" data-read-only="@ReadOnlyText(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 2, 1)">
+                    <div class="@BarClass(bar)" @key="BarKey(bar)" data-id="@bar.Item.Id" data-resource="@bar.Resource?.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-start="@TimedStart(bar.Item)" data-end="@TimedEnd(bar.Item)" data-read-only="@ReadOnlyText(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 2, 1)">
                         <span class="mc-bar-title" title="@bar.Item.Title">@bar.Item.Title</span>
                     </div>
                 }
@@ -172,11 +180,12 @@
                     }
                 </div>
                 <div class="mc-columns">
-                    @for (var i = 0; i < shownDays.Count; i++)
+                    @for (var i = 0; i < columns.Count; i++)
                     {
                         var index = i;
-                        var day = shownDays[i];
-                        <div class="@ColumnClass(day)" data-date="@IsoDate(day)">
+                        var day = columns[i].Day;
+                        var resource = columns[i].Resource;
+                        <div class="@ColumnClass(day)" data-date="@IsoDate(day)" data-resource="@resource?.Id">
                             @foreach (var segment in timed)
                             {
                                 if (segment.Day != index)
@@ -184,7 +193,7 @@
                                     continue;
                                 }
 
-                                <div class="@EventClass(segment)" @key="KeyOf(segment.Item)" data-id="@segment.Item.Id" data-start="@IsoDateTime(segment.Item.Start)" data-end="@IsoDateTime(segment.Item.End)" data-read-only="@ReadOnlyText(segment.Item)" tabindex="0" role="button" aria-label="@ItemLabel(segment.Item)" style="@EventStyle(segment)">
+                                <div class="@EventClass(segment)" @key="KeyOf(segment.Item)" data-id="@segment.Item.Id" data-resource="@resource?.Id" data-start="@IsoDateTime(segment.Item.Start)" data-end="@IsoDateTime(segment.Item.End)" data-read-only="@ReadOnlyText(segment.Item)" tabindex="0" role="button" aria-label="@ItemLabel(segment.Item)" style="@EventStyle(segment, resource)">
                                     <span class="mc-event-title" title="@segment.Item.Title">@segment.Item.Title</span>
                                     <span class="mc-event-time">@TimeText(segment.Item.Start) – @TimeText(segment.Item.End)</span>
                                     @if (segment.IsEnd && !segment.Item.ReadOnly && !ReadOnly)

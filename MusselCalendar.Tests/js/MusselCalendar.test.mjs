@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, format, isMoveKey, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
+import { addDays, addMonths, format, isMoveKey, neighborResource, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
 
 const key = (date, name, cellIndex = 0, shiftKey = false) => targetOf({ dataset: { date }, cellIndex }, { key: name, shiftKey });
 
@@ -25,6 +25,15 @@ test('home and end reach the first and the last day of the calendar', () => {
     assert.equal(key('0001-01-03', 'Home', 3), '0001-01-01');
     assert.equal(key('9999-12-29', 'End', 3), '9999-12-31');
     assert.equal(key('2026-11-18', 'Home', 3), '2026-11-15');
+});
+
+test('resource keys stop at the first and the last resource', () => {
+    const ids = ['a', 'b', 'c'];
+    assert.equal(neighborResource(ids, 'b', -1), 'a');
+    assert.equal(neighborResource(ids, 'b', 1), 'c');
+    assert.equal(neighborResource(ids, 'a', -1), null);
+    assert.equal(neighborResource(ids, 'c', 1), null);
+    assert.equal(neighborResource(ids, 'x', 1), null);
 });
 
 test('move keys are the arrows, home, end and the page keys', () => {

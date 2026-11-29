@@ -365,12 +365,12 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { item })
             .Add(static p => p.ItemChanged, e => changed = e));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false, null, null));
 
         Assert.NotNull(changed);
         Assert.Same(item, changed.Item);
         Assert.Equal((new DateTime(2026, 11, 13, 12, 0, 0), new DateTime(2026, 11, 13, 13, 0, 0), false), (changed.Start, changed.End, changed.AllDay));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-14T00:00:00", "2026-11-15T00:00:00", true));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-14T00:00:00", "2026-11-15T00:00:00", true, null, null));
         Assert.Equal((new DateTime(2026, 11, 14), new DateTime(2026, 11, 15), true), (changed.Start, changed.End, changed.AllDay));
     }
 
@@ -386,7 +386,7 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { item })
             .Add(static p => p.ItemChanged, e => changed = e));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false, null, null));
 
         Assert.Equal((DateTimeKind.Local, DateTimeKind.Local), (changed?.Start.Kind, changed?.End.Kind));
     }
@@ -403,7 +403,7 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { item })
             .Add(static p => p.ItemChanged, e => changed = e));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", null, false));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", null, false, null, null));
 
         var start = new DateTime(2026, 11, 13, 12, 0, 0);
         Assert.Equal((start, start + (item.End - item.Start), false), (changed?.Start, changed?.End, changed?.AllDay));
@@ -438,7 +438,7 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { item })
             .Add(static p => p.ItemChanged, changes.Add));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 30));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 30, null, null));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnExtendAsync("a", 15));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnExtendAsync("a", -60));
 
@@ -458,7 +458,7 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { item })
             .Add(static p => p.ItemChanged, changes.Add));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 0));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 0, null, null));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnExtendAsync("a", 15));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnResizeAsync("a", "2026-11-14T12:00:00"));
 
@@ -502,8 +502,8 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { item })
             .Add(static p => p.ItemChanged, _ => raised = true));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 0));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false, null, null));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 0, null, null));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnStepAsync("a", 1));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnResizeAsync("a", "2026-11-13T11:00:00"));
 
@@ -518,8 +518,8 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Date, Thursday)
             .Add(static p => p.RangeSelected, selections.Add));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("2026-11-12T00:00:00", "2026-11-14T00:00:00", true, 10, 20, 30, 40));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("2026-11-12T09:00:00", "2026-11-12T10:30:00", false, 1, 2, 3, 4));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("2026-11-12T00:00:00", "2026-11-14T00:00:00", true, 10, 20, 30, 40, null));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("2026-11-12T09:00:00", "2026-11-12T10:30:00", false, 1, 2, 3, 4, null));
 
         Assert.Equal(2, selections.Count);
         Assert.Equal((new DateTime(2026, 11, 12), new DateTime(2026, 11, 14), true), (selections[0].Start, selections[0].End, selections[0].AllDay));
@@ -746,11 +746,11 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.ItemChanged, _ => raised.Add("change"))
             .Add(static p => p.ItemClicked, e => opened = e));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("2026-11-12T09:00:00", "2026-11-12T10:00:00", false, 0, 0, 0, 0));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 0));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("2026-11-12T09:00:00", "2026-11-12T10:00:00", false, 0, 0, 0, 0, null));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false, null, null));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 0, null, null));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnExtendAsync("a", 15));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnItemClickAsync("a", 10, 20, 30, 40));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnItemClickAsync("a", 10, 20, 30, 40, null));
 
         Assert.Empty(raised);
         Assert.Equal("a", opened?.Item.Id);
@@ -872,7 +872,7 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { Item("a", 9, 10) })
             .Add(static p => p.ItemClicked, static _ => throw new InvalidOperationException("app")));
 
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnItemClickAsync("a", 0, 0, 0, 0)));
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnItemClickAsync("a", 0, 0, 0, 0, null)));
 
         Assert.True(Renderer.UnhandledException.IsCompleted);
         Assert.Same(thrown, await Renderer.UnhandledException.ConfigureAwait(true));
@@ -888,7 +888,7 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.DayClicked, static _ => throw new JSDisconnectedException("gone")));
 
         var bridge = new CalendarScriptBridge(cut.Instance);
-        await Assert.ThrowsAsync<OperationCanceledException>(() => cut.InvokeAsync(() => bridge.OnItemClickAsync("a", 0, 0, 0, 0)));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cut.InvokeAsync(() => bridge.OnItemClickAsync("a", 0, 0, 0, 0, null)));
         await Assert.ThrowsAsync<JSDisconnectedException>(() => cut.InvokeAsync(() => bridge.OnDayClickAsync("2026-11-12")));
 
         Assert.False(Renderer.UnhandledException.IsCompleted);
@@ -905,7 +905,7 @@ public sealed class MusselCalendarViewTests : BunitContext
         var bridge = new CalendarScriptBridge(cut.Instance);
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
 
-        await cut.InvokeAsync(() => bridge.OnItemClickAsync("a", 0, 0, 0, 0));
+        await cut.InvokeAsync(() => bridge.OnItemClickAsync("a", 0, 0, 0, 0, null));
 
         Assert.Equal(0, clicked);
     }
@@ -923,7 +923,7 @@ public sealed class MusselCalendarViewTests : BunitContext
                 throw new InvalidOperationException("late");
             }));
 
-        var clicked = cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnItemClickAsync("a", 0, 0, 0, 0));
+        var clicked = cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnItemClickAsync("a", 0, 0, 0, 0, null));
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         pending.SetResult();
 
@@ -1010,8 +1010,8 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.RangeSelected, _ => raised.Add("select"))
             .Add(static p => p.ItemChanged, _ => raised.Add("change")));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("1-01-01T10:00:00", "1-01-01T11:00:00", false, 0, 0, 0, 0));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T25:00:00", false));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnSelectAsync("1-01-01T10:00:00", "1-01-01T11:00:00", false, 0, 0, 0, 0, null));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T25:00:00", false, null, null));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnResizeAsync("a", "2026-11-13T25:00:00"));
 
         Assert.Empty(raised);
@@ -1098,14 +1098,142 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, new[] { late, early })
             .Add(static p => p.ItemChanged, changes.Add));
 
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("late", 1, 0));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("late", 1, 0, null, null));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnExtendAsync("late", 15));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("early", 0, -30));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("early", -1, 0));
-        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("early", Int32.MaxValue, 0));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("early", 0, -30, null, null));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("early", -1, 0, null, null));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("early", Int32.MaxValue, 0, null, null));
 
         Assert.Empty(changes);
         Assert.False(Renderer.UnhandledException.IsCompleted);
+    }
+
+    [Fact]
+    public void ResourcesSplitEachDayIntoTheirColumns()
+    {
+        CalendarResource[] resources = [new() { Id = "r1", Title = "Yamada", Color = "#3274d9" }, new() { Id = "r2", Title = "Sato" }];
+        var one = Item("one", 9, 10);
+        one.ResourceIds = ["r1"];
+        var both = Item("both", 11, 12);
+        both.ResourceIds = ["r1", "r2"];
+        var none = Item("none", 13, 14);
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Days)
+            .Add(static p => p.DayCount, 2)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Resources, resources)
+            .Add(static p => p.Items, new[] { one, both, none }));
+
+        Assert.Equal(["2026-11-12 r1", "2026-11-12 r2", "2026-11-13 r1", "2026-11-13 r2"], cut.FindAll(".mc-column").Select(static x => $"{x.GetAttribute("data-date")} {x.GetAttribute("data-resource")}"));
+        Assert.Equal(["Yamada", "Sato", "Yamada", "Sato"], cut.FindAll(".mc-resource-head").Select(static x => x.TextContent));
+        Assert.Equal(["grid-row: 1; grid-column: 2 / span 2", "grid-row: 1; grid-column: 4 / span 2"], cut.FindAll(".mc-day-head").Select(static x => x.GetAttribute("style")));
+        Assert.Contains("--mc-days: 4", cut.Find(".mc-timegrid").GetAttribute("style"), StringComparison.Ordinal);
+        Assert.Equal(["r1"], cut.FindAll(".mc-event[data-id='one']").Select(static x => x.GetAttribute("data-resource")));
+        Assert.Equal(["r1", "r2"], cut.FindAll(".mc-event[data-id='both']").Select(static x => x.GetAttribute("data-resource")));
+        Assert.Empty(cut.FindAll(".mc-event[data-id='none']"));
+        Assert.Contains("--mc-color: #3274d9", cut.Find(".mc-event[data-id='both'][data-resource='r1']").GetAttribute("style"), StringComparison.Ordinal);
+        Assert.DoesNotContain("--mc-color", cut.Find(".mc-event[data-id='both'][data-resource='r2']").GetAttribute("style"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AllDayItemsOfAResourceAreCutByDay()
+    {
+        CalendarResource[] resources = [new() { Id = "r1", Title = "Yamada" }, new() { Id = "r2", Title = "Sato" }];
+        var day = Thursday.ToDateTime(TimeOnly.MinValue);
+        var trip = new CalendarItem { Id = "trip", Title = "trip", Start = day, End = day.AddDays(2), AllDay = true, ResourceIds = ["r2"] };
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Days)
+            .Add(static p => p.DayCount, 2)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Resources, resources)
+            .Add(static p => p.Items, new[] { trip }));
+
+        var bars = cut.FindAll(".mc-bar[data-id='trip']");
+        Assert.Equal(["grid-column: 3 / span 1", "grid-column: 5 / span 1"], bars.Select(static x => x.GetAttribute("style")!.Split(';')[0]));
+        Assert.Equal([false, true], bars.Select(static x => x.ClassList.Contains("mc-continues-left")));
+        Assert.Equal([true, false], bars.Select(static x => x.ClassList.Contains("mc-continues-right")));
+        Assert.All(bars, static x => Assert.Equal("r2", x.GetAttribute("data-resource")));
+        Assert.Equal(["r1", "r2", "r1", "r2"], cut.FindAll(".mc-allday-cell").Select(static x => x.GetAttribute("data-resource")));
+    }
+
+    [Fact]
+    public void TheMonthShowsEveryItemWhenResourcesAreGiven()
+    {
+        var none = Item("none", 9, 10);
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Resources, [new() { Id = "r1", Title = "Yamada" }])
+            .Add(static p => p.Items, new[] { none }));
+
+        Assert.Single(cut.FindAll(".mc-bar[data-id='none']"));
+        Assert.Empty(cut.FindAll(".mc-resource-head"));
+    }
+
+    [Fact]
+    public async Task AMoveToAnotherResourceReplacesTheOneItLeaves()
+    {
+        CalendarResource[] resources = [new() { Id = "r1", Title = "r1" }, new() { Id = "r2", Title = "r2" }, new() { Id = "r3", Title = "r3" }];
+        var item = Item("a", 9, 10);
+        item.ResourceIds = ["r1", "r2"];
+        var changes = new List<CalendarItemChangeEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Day)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Resources, resources)
+            .Add(static p => p.Items, new[] { item })
+            .Add(static p => p.ItemChanged, changes.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        await cut.InvokeAsync(() => bridge.OnMoveAsync("a", "2026-11-12T09:00:00", null, false, "r1", "r3"));
+        await cut.InvokeAsync(() => bridge.OnMoveAsync("a", "2026-11-12T10:00:00", null, false, "r1", "r2"));
+        await cut.InvokeAsync(() => bridge.OnMoveAsync("a", "2026-11-12T10:00:00", null, false, "r1", "x"));
+        await cut.InvokeAsync(() => bridge.OnShiftAsync("a", 0, 0, "r2", "r3"));
+        await cut.InvokeAsync(() => bridge.OnShiftAsync("a", 0, 0, "r1", "r2"));
+
+        Assert.Equal(4, changes.Count);
+        Assert.Equal(["r3", "r2"], changes[0].ResourceIds);
+        Assert.Same(item.ResourceIds, changes[1].ResourceIds);
+        Assert.Same(item.ResourceIds, changes[2].ResourceIds);
+        Assert.Equal(["r1", "r3"], changes[3].ResourceIds);
+        Assert.Equal((item.Start, item.End), (changes[3].Start, changes[3].End));
+    }
+
+    [Fact]
+    public async Task SelectionsAndClicksTellTheResourceOfTheColumn()
+    {
+        CalendarResource[] resources = [new() { Id = "r1", Title = "r1" }, new() { Id = "r2", Title = "r2" }];
+        var item = Item("a", 9, 10);
+        item.ResourceIds = ["r1", "r2"];
+        var selections = new List<CalendarSelectEventArgs>();
+        var clicks = new List<CalendarItemEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Day)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Resources, resources)
+            .Add(static p => p.Items, new[] { item })
+            .Add(static p => p.RangeSelected, selections.Add)
+            .Add(static p => p.ItemClicked, clicks.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        await cut.InvokeAsync(() => bridge.OnSelectAsync("2026-11-12T13:00:00", "2026-11-12T14:00:00", false, 0, 0, 0, 0, "r2"));
+        await cut.InvokeAsync(() => bridge.OnSelectAsync("2026-11-12T13:00:00", "2026-11-12T14:00:00", false, 0, 0, 0, 0, "x"));
+        await cut.InvokeAsync(() => bridge.OnItemClickAsync("a", 0, 0, 0, 0, "r1"));
+        await cut.InvokeAsync(() => bridge.OnItemClickAsync("a", 0, 0, 0, 0, null));
+
+        Assert.Equal(["r2", null], selections.Select(static x => x.ResourceId));
+        Assert.Equal(["r1", null], clicks.Select(static x => x.ResourceId));
+    }
+
+    [Fact]
+    public void TheShorterConstructorsKeepTheResources()
+    {
+        var item = Item("a", 9, 10);
+        item.ResourceIds = ["r1"];
+
+        Assert.Same(item.ResourceIds, new CalendarItemChangeEventArgs(item, item.Start, item.End, false).ResourceIds);
+        Assert.Null(new CalendarSelectEventArgs(item.Start, item.End, false, default).ResourceId);
+        Assert.Null(new CalendarItemEventArgs(item, default).ResourceId);
     }
 
     private static CalendarItem Item(string id, double startHour, double endHour)

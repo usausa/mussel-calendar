@@ -2,7 +2,9 @@ namespace MusselCalendar.Internal;
 
 internal readonly record struct TimedSegment(CalendarItem Item, int Day, int StartMinute, int EndMinute, bool IsStart, bool IsEnd, double Left, double Width, int Layer);
 
-internal readonly record struct BarSegment(CalendarItem Item, int Column, int Span, int Lane, bool IsStart, bool IsEnd);
+internal readonly record struct BarSegment(CalendarItem Item, int Column, int Span, int Lane, bool IsStart, bool IsEnd, CalendarResource? Resource = null);
+
+internal readonly record struct TimeColumn(DateOnly Day, CalendarResource? Resource);
 
 internal sealed record MonthWeek(IReadOnlyList<DateOnly> Days, IReadOnlyList<BarSegment> Bars, IReadOnlyList<int> More);
 
@@ -48,6 +50,28 @@ internal static class CalendarLayout
 
         return days;
     }
+
+    public static List<TimeColumn> ColumnsOf(IReadOnlyList<DateOnly> days, IReadOnlyList<CalendarResource> resources)
+    {
+        var columns = new List<TimeColumn>(days.Count * Math.Max(resources.Count, 1));
+        foreach (var day in days)
+        {
+            if (resources.Count == 0)
+            {
+                columns.Add(new TimeColumn(day, null));
+                continue;
+            }
+
+            foreach (var resource in resources)
+            {
+                columns.Add(new TimeColumn(day, resource));
+            }
+        }
+
+        return columns;
+    }
+
+    public static bool Belongs(CalendarItem item, CalendarResource? resource) => (resource is null) || item.ResourceIds.Contains(resource.Id);
 
     public static bool CoversDay(CalendarItem item, DateOnly day)
     {
@@ -96,20 +120,24 @@ internal static class CalendarLayout
         return counts;
     }
 
-    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, IReadOnlyList<DateOnly> days, int minMinutes, CalendarOverlapMode overlapMode)
+    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, IReadOnlyList<DateOnly> days, int minMinutes, CalendarOverlapMode overlapMode) =>
+        BuildTimed(items, ColumnsOf(days, []), minMinutes, overlapMode);
+
+    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, IReadOnlyList<TimeColumn> columns, int minMinutes, CalendarOverlapMode overlapMode)
     {
         var result = new List<TimedSegment>();
         var pieces = new List<Piece>();
-        for (var day = 0; day < days.Count; day++)
+        for (var day = 0; day < columns.Count; day++)
         {
-            var dayStart = days[day].ToDateTime(TimeOnly.MinValue);
+            var dayStart = columns[day].Day.ToDateTime(TimeOnly.MinValue);
             var dayEnd = dayStart.AddDays(1);
+            var resource = columns[day].Resource;
             pieces.Clear();
             for (var order = 0; order < items.Count; order++)
             {
                 var item = items[order];
                 var itemEnd = item.End > item.Start ? item.End : item.Start.AddTicks(item.Start < DateTime.MaxValue ? 1 : 0);
-                if (InAllDayLane(item) || (itemEnd <= dayStart) || (item.Start >= dayEnd))
+                if (InAllDayLane(item) || (itemEnd <= dayStart) || (item.Start >= dayEnd) || !Belongs(item, resource))
                 {
                     continue;
                 }
@@ -177,6 +205,28 @@ internal static class CalendarLayout
         }
 
         laneCount = lanes.Count;
+        return result;
+    }
+
+    public static List<BarSegment> BuildResourceBars(IReadOnlyList<CalendarItem> items, IReadOnlyList<DateOnly> days, IReadOnlyList<CalendarResource> resources, out int laneCount)
+    {
+        var result = new List<BarSegment>();
+        laneCount = 0;
+        for (var index = 0; index < resources.Count; index++)
+        {
+            var resource = resources[index];
+            var bars = BuildBars(items.Where(x => Belongs(x, resource)), days, out var lanes);
+            laneCount = Math.Max(laneCount, lanes);
+            foreach (var bar in bars)
+            {
+                var last = bar.Column + bar.Span - 1;
+                for (var day = bar.Column; day <= last; day++)
+                {
+                    result.Add(new BarSegment(bar.Item, (day * resources.Count) + index, 1, bar.Lane, bar.IsStart && (day == bar.Column), bar.IsEnd && (day == last), resource));
+                }
+            }
+        }
+
         return result;
     }
 
