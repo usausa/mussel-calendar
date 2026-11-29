@@ -343,7 +343,7 @@
 
 .mussel-calendar .mc-month-head {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--mc-days), minmax(0, 1fr));
     border-bottom: 1px solid var(--mussel-calendar-line);
 }
 
@@ -362,7 +362,7 @@
 
 .mussel-calendar .mc-week {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--mc-days), minmax(0, 1fr));
     grid-template-rows: 28px repeat(var(--mc-lanes), var(--mussel-calendar-lane-height)) minmax(0, 1fr);
     row-gap: 2px;
     min-height: 0;

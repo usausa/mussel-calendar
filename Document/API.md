@@ -10,6 +10,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `Date` | `DateOnly` | today | The day, the first of the N days or of the schedule, or a day in the week, the month or the year to show |
 | `DayCount` | `int` | `4` | Days of `Days` |
 | `FirstDayOfWeek` | `DayOfWeek` | `Sunday` | The first day of `Week`, `Month` and `Year` |
+| `HiddenDays` | `IReadOnlyCollection<DayOfWeek>` | empty | Days of the week that `Week`, `Days` and `Month` leave out, such as Saturday and Sunday; `Days` shows `DayCount` days from `Date` without them, and `Day` shows any day. An item over them shows on the shown days; every day given hides none |
 | `Items` | `IReadOnlyList<CalendarItem>` | empty | The items to show |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
 | `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid |
@@ -55,7 +56,7 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 |---|---|---|---|
 | Select a range | Click, or drag on empty space | Tap, or long press and drag | |
 | Open an item | Click | Tap | Enter or Space |
-| Move an item | Drag | Long press and drag | Alt+Left or Right by a day, Alt+Up or Down by a slot |
+| Move an item | Drag | Long press and drag | Alt+Left or Right to the previous or next shown day, Alt+Up or Down by a slot |
 | Change the end | Drag the bottom edge | Long press on the bottom edge and drag | Alt+Shift+Up or Down |
 | Cancel a drag | Esc | | |
 
@@ -120,6 +121,7 @@ The days a view shows.
 | `Contains(day)` | Whether the range has the day |
 | `Of(view, day, firstDayOfWeek, dayCount)` | The range of a view; a month covers whole weeks, the schedule 30 days from the day, and a year January to December; at the end of the calendar the range moves back so that `End` fits |
 | `Move(view, day, direction, dayCount)` | The date of the previous (`-1`) or next (`1`) page; at the ends of the calendar it stays on the first or last page that `Of` shows, and the month and year views keep the day |
+| `Of(view, day, firstDayOfWeek, dayCount, hiddenDays)`, `Move(view, day, direction, dayCount, hiddenDays)` | The same with `HiddenDays` of the view; `Days` counts and moves `dayCount` days without them |
 | `StartOfWeek(day, firstDayOfWeek)` | The first day of the week of the day, but not before 0001-01-01 |
 
 ## 🎨 Theme

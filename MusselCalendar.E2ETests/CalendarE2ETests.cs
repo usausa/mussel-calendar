@@ -399,7 +399,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await sample.ShowAsync("月");
         var lunch = sample.Item("ランチ").First;
         await Expect(lunch).ToBeVisibleAsync();
-        await sample.HoldCallsAsync("OnShiftAsync", "OnItemClickAsync");
+        await sample.HoldCallsAsync("OnStepAsync", "OnItemClickAsync");
         await page.EvaluateAsync("() => { window.keys = []; window.addEventListener('keydown', (e) => { if (e.key !== 'Alt') { window.keys.push(e.defaultPrevented); } }); }");
 
         await lunch.PressAsync("Alt+ArrowLeft");
@@ -409,7 +409,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         var held = await page.EvaluateAsync<string[]>("() => window.held");
 
         Assert.Equal([true, true, true], keys);
-        Assert.Equal(["OnShiftAsync"], held);
+        Assert.Equal(["OnStepAsync"], held);
     }
 
     [Fact]
@@ -420,7 +420,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await sample.ShowAsync("月");
         var lunch = sample.Item("ランチ").First;
         await Expect(lunch).ToBeVisibleAsync();
-        await sample.HoldCallsAsync("OnShiftAsync");
+        await sample.HoldCallsAsync("OnStepAsync");
 
         await lunch.PressAsync("Alt+ArrowLeft");
         await lunch.PressAsync("Alt+ArrowLeft");
@@ -431,6 +431,28 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
 
         Assert.Equal(1, waiting);
         Assert.Equal(2, after);
+    }
+
+    [Fact]
+    public async Task HiddenWeekendsLeaveTheirColumnsAndTheKeysStepOverThem()
+    {
+        var sample = await OpenAsync("server");
+        await sample.Page.GetByLabel("週末").SelectOptionAsync("1");
+        await sample.ShowAsync("週");
+        var columns = sample.Calendar.Locator(".mc-column");
+        await Expect(columns).ToHaveCountAsync(5);
+        await Expect(sample.Item("誕生日")).ToHaveCountAsync(0);
+        var wednesday = DateOnly.ParseExact(await columns.Nth(2).GetAttributeAsync("data-date") ?? string.Empty, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await sample.Calendar.Locator(".mc-day-head .mc-date").Nth(2).ClickAsync();
+        await sample.ShowAsync("4日");
+        await Expect(columns).ToHaveCountAsync(4);
+        var night = sample.Item("夜間作業").First;
+
+        await night.PressAsync("Alt+ArrowRight");
+        await Expect(night).ToHaveAttributeAsync("data-start", wednesday.AddDays(2).ToString("yyyy-MM-dd'T22:00:00'", CultureInfo.InvariantCulture));
+        await night.PressAsync("Alt+ArrowRight");
+
+        await Expect(night).ToHaveAttributeAsync("data-start", wednesday.AddDays(5).ToString("yyyy-MM-dd'T22:00:00'", CultureInfo.InvariantCulture));
     }
 
     [Fact]

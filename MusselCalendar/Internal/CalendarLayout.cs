@@ -4,7 +4,7 @@ internal readonly record struct TimedSegment(CalendarItem Item, int Day, int Sta
 
 internal readonly record struct BarSegment(CalendarItem Item, int Column, int Span, int Lane, bool IsStart, bool IsEnd);
 
-internal sealed record MonthWeek(DateOnly Start, IReadOnlyList<BarSegment> Bars, IReadOnlyList<int> More);
+internal sealed record MonthWeek(IReadOnlyList<DateOnly> Days, IReadOnlyList<BarSegment> Bars, IReadOnlyList<int> More);
 
 internal sealed record ScheduleDay(DateOnly Date, IReadOnlyList<CalendarItem> Items);
 
@@ -32,6 +32,22 @@ internal static class CalendarLayout
     }
 
     public static int DayCount(CalendarItem item) => EndDay(item).DayNumber - FirstDay(item).DayNumber;
+
+    public static List<DateOnly> DaysOf(DateOnly first, int count, IReadOnlyCollection<DayOfWeek>? hidden = null)
+    {
+        var mask = CalendarRange.HiddenMask(hidden);
+        var days = new List<DateOnly>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var day = first.AddDays(i);
+            if (!CalendarRange.IsHidden(mask, day.DayOfWeek))
+            {
+                days.Add(day);
+            }
+        }
+
+        return days;
+    }
 
     public static bool CoversDay(CalendarItem item, DateOnly day)
     {
@@ -80,13 +96,13 @@ internal static class CalendarLayout
         return counts;
     }
 
-    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, DateOnly firstDay, int days, int minMinutes, CalendarOverlapMode overlapMode)
+    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, IReadOnlyList<DateOnly> days, int minMinutes, CalendarOverlapMode overlapMode)
     {
         var result = new List<TimedSegment>();
         var pieces = new List<Piece>();
-        for (var day = 0; day < days; day++)
+        for (var day = 0; day < days.Count; day++)
         {
-            var dayStart = firstDay.AddDays(day).ToDateTime(TimeOnly.MinValue);
+            var dayStart = days[day].ToDateTime(TimeOnly.MinValue);
             var dayEnd = dayStart.AddDays(1);
             pieces.Clear();
             for (var order = 0; order < items.Count; order++)
@@ -111,9 +127,8 @@ internal static class CalendarLayout
         return result;
     }
 
-    public static List<BarSegment> BuildBars(IEnumerable<CalendarItem> items, DateOnly firstDay, int days, out int laneCount)
+    public static List<BarSegment> BuildBars(IEnumerable<CalendarItem> items, IReadOnlyList<DateOnly> days, out int laneCount)
     {
-        var last = firstDay.AddDays(days);
         var spans = new List<Span>();
         var order = 0;
         foreach (var item in items)
@@ -121,14 +136,23 @@ internal static class CalendarLayout
             order++;
             var start = FirstDay(item);
             var end = EndDay(item);
-            if ((end.DayNumber <= firstDay.DayNumber) || (start.DayNumber >= last.DayNumber))
+            var column = -1;
+            var endColumn = -1;
+            for (var i = 0; i < days.Count; i++)
+            {
+                if ((days[i] >= start) && (days[i] < end))
+                {
+                    column = column < 0 ? i : column;
+                    endColumn = i + 1;
+                }
+            }
+
+            if (column < 0)
             {
                 continue;
             }
 
-            var column = Math.Max(start.DayNumber - firstDay.DayNumber, 0);
-            var endColumn = Math.Min(end.DayNumber - firstDay.DayNumber, days);
-            spans.Add(new Span(item, column, endColumn, start.DayNumber >= firstDay.DayNumber, end.DayNumber <= last.DayNumber, order));
+            spans.Add(new Span(item, column, endColumn, days[column] == start, days[endColumn - 1].DayNumber + 1 == end.DayNumber, order));
         }
 
         spans.Sort(CompareSpans);
@@ -140,7 +164,7 @@ internal static class CalendarLayout
             var lane = lanes.FindIndex(used => IsFree(used, span.Column, span.End));
             if (lane < 0)
             {
-                lanes.Add(new bool[days]);
+                lanes.Add(new bool[days.Count]);
                 lane = lanes.Count - 1;
             }
 
@@ -156,11 +180,11 @@ internal static class CalendarLayout
         return result;
     }
 
-    public static MonthWeek BuildMonthWeek(IEnumerable<CalendarItem> items, DateOnly weekStart, int maxLanes)
+    public static MonthWeek BuildMonthWeek(IEnumerable<CalendarItem> items, IReadOnlyList<DateOnly> days, int maxLanes)
     {
-        var bars = BuildBars(items, weekStart, 7, out _);
+        var bars = BuildBars(items, days, out _);
         var limit = Math.Max(maxLanes, 1);
-        var visible = new int[7];
+        var visible = new int[days.Count];
         Array.Fill(visible, limit);
         bool changed;
         do
@@ -186,7 +210,7 @@ internal static class CalendarLayout
         while (changed);
 
         var shown = new List<BarSegment>();
-        var more = new int[7];
+        var more = new int[days.Count];
         foreach (var bar in bars)
         {
             if (IsShown(bar, visible))
@@ -201,7 +225,7 @@ internal static class CalendarLayout
             }
         }
 
-        return new MonthWeek(weekStart, shown, more);
+        return new MonthWeek(days, shown, more);
     }
 
     private static bool IsShown(BarSegment bar, int[] visible)

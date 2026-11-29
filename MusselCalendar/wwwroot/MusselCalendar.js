@@ -275,7 +275,7 @@ class Calendar {
         }
         let call = null;
         if ((e.key === 'ArrowLeft') || (e.key === 'ArrowRight')) {
-            call = this.dotnet.invokeMethodAsync('OnShiftAsync', id, e.key === 'ArrowLeft' ? -1 : 1, 0);
+            call = this.dotnet.invokeMethodAsync('OnStepAsync', id, e.key === 'ArrowLeft' ? -1 : 1);
         } else if (item.classList.contains('mc-event') && ((e.key === 'ArrowUp') || (e.key === 'ArrowDown'))) {
             const minutes = e.key === 'ArrowUp' ? -this.slot : this.slot;
             call = e.shiftKey ? this.dotnet.invokeMethodAsync('OnExtendAsync', id, minutes) : this.dotnet.invokeMethodAsync('OnShiftAsync', id, 0, minutes);

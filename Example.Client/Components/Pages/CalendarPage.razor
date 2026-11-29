@@ -17,6 +17,10 @@
             <option value="0">日曜はじまり</option>
             <option value="1">月曜はじまり</option>
         </select>
+        <select class="app-select" aria-label="週末" value="@(weekendHidden ? "1" : "0")" @onchange="OnWeekendChanged">
+            <option value="0">週末も出す</option>
+            <option value="1">週末を隠す</option>
+        </select>
         <select class="app-select" aria-label="2 つ目の目盛り" value="@(secondary ? "1" : "0")" @onchange="OnSecondaryChanged">
             <option value="0">目盛り 1 つ</option>
             <option value="1">UTC も出す</option>
@@ -52,6 +56,7 @@
         <MusselCalendarView View="view"
                             Date="date"
                             FirstDayOfWeek="firstDayOfWeek"
+                            HiddenDays="HiddenDays"
                             OverlapMode="overlapMode"
                             ReadOnly="readOnly"
                             Items="VisibleItems"

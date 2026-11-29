@@ -25,7 +25,7 @@ public sealed class CalendarLayoutTests
             new() { Id = "reversed", Title = "reversed", Start = start.AddHours(10), End = start.AddHours(-2) }
         ];
 
-        var segments = CalendarLayout.BuildTimed(items, Monday.AddDays(-1), 2, 15, CalendarOverlapMode.Columns);
+        var segments = CalendarLayout.BuildTimed(items, CalendarLayout.DaysOf(Monday.AddDays(-1), 2), 15, CalendarOverlapMode.Columns);
 
         Assert.Equal((1, 0, 15), segments.Where(static x => x.Item.Id == "zero").Select(static x => (x.Day, x.StartMinute, x.EndMinute)).Single());
         Assert.Equal((1, 600, 615), segments.Where(static x => x.Item.Id == "reversed").Select(static x => (x.Day, x.StartMinute, x.EndMinute)).Single());
@@ -41,7 +41,7 @@ public sealed class CalendarLayoutTests
     [Fact]
     public void ItemsStartingTogetherShareTheWidth()
     {
-        var segments = CalendarLayout.BuildTimed([Timed("a", Monday, 10, 11), Timed("b", Monday, 10, 12)], Monday, 1, 15, CalendarOverlapMode.Columns);
+        var segments = CalendarLayout.BuildTimed([Timed("a", Monday, 10, 11), Timed("b", Monday, 10, 12)], [Monday], 15, CalendarOverlapMode.Columns);
 
         var a = segments.Single(x => x.Item.Id == "a");
         var b = segments.Single(x => x.Item.Id == "b");
@@ -54,8 +54,7 @@ public sealed class CalendarLayoutTests
     {
         var segments = CalendarLayout.BuildTimed(
             [Timed("a", Monday, 10, 11), Timed("b", Monday, 10.5, 11.5), Timed("c", Monday, 11, 12), Timed("d", Monday, 14, 15)],
-            Monday,
-            1,
+            [Monday],
             15,
             CalendarOverlapMode.Columns);
 
@@ -68,7 +67,7 @@ public sealed class CalendarLayoutTests
     [Fact]
     public void StackModeWidensItemsUnderLaterOnes()
     {
-        var segments = CalendarLayout.BuildTimed([Timed("a", Monday, 10, 12), Timed("b", Monday, 10.5, 11)], Monday, 1, 15, CalendarOverlapMode.Stack);
+        var segments = CalendarLayout.BuildTimed([Timed("a", Monday, 10, 12), Timed("b", Monday, 10.5, 11)], [Monday], 15, CalendarOverlapMode.Stack);
 
         var a = segments.Single(x => x.Item.Id == "a");
         var b = segments.Single(x => x.Item.Id == "b");
@@ -79,7 +78,7 @@ public sealed class CalendarLayoutTests
     [Fact]
     public void ItemCrossingMidnightIsSplitByDay()
     {
-        var segments = CalendarLayout.BuildTimed([Timed("a", Monday, 22, 26)], Monday, 2, 15, CalendarOverlapMode.Columns);
+        var segments = CalendarLayout.BuildTimed([Timed("a", Monday, 22, 26)], CalendarLayout.DaysOf(Monday, 2), 15, CalendarOverlapMode.Columns);
 
         Assert.Collection(
             segments,
@@ -90,7 +89,7 @@ public sealed class CalendarLayoutTests
     [Fact]
     public void BarsAreStackedInLanesAndClippedToTheRange()
     {
-        var bars = CalendarLayout.BuildBars([AllDay("a", Monday.AddDays(-2), 4), AllDay("b", Monday.AddDays(1), 2), AllDay("c", Monday.AddDays(5), 4)], Monday, 7, out var lanes);
+        var bars = CalendarLayout.BuildBars([AllDay("a", Monday.AddDays(-2), 4), AllDay("b", Monday.AddDays(1), 2), AllDay("c", Monday.AddDays(5), 4)], CalendarLayout.DaysOf(Monday, 7), out var lanes);
 
         Assert.Equal(2, lanes);
         Assert.Equal((0, 2, 0, false, true), Bar(bars, "a"));
@@ -104,7 +103,7 @@ public sealed class CalendarLayoutTests
         var wednesday = Monday.AddDays(2);
         var week = CalendarLayout.BuildMonthWeek(
             [Timed("a", wednesday, 9, 10), Timed("b", wednesday, 10, 11), Timed("c", wednesday, 11, 12), Timed("d", wednesday, 12, 13), AllDay("e", Monday.AddDays(4), 1)],
-            Monday.AddDays(-1),
+            CalendarLayout.DaysOf(Monday.AddDays(-1), 7),
             3);
 
         Assert.Equal(2, week.Bars.Count(x => x.Column == 3));
@@ -118,13 +117,32 @@ public sealed class CalendarLayoutTests
     {
         var week = CalendarLayout.BuildMonthWeek(
             [AllDay("a1", Monday, 2), AllDay("a2", Monday, 2), AllDay("a3", Monday, 2), AllDay("long", Monday.AddDays(1), 2)],
-            Monday,
+            CalendarLayout.DaysOf(Monday, 7),
             3);
 
         Assert.Equal(["a1", "a2"], week.Bars.Select(static x => x.Item.Id).Order(StringComparer.Ordinal));
         Assert.Equal(1, week.More[0]);
         Assert.Equal(2, week.More[1]);
         Assert.Equal(1, week.More[2]);
+    }
+
+    [Fact]
+    public void HiddenDaysOfTheWeekAreLeftOutUnlessEveryDayIsHidden()
+    {
+        Assert.Equal([Monday, Monday.AddDays(1), Monday.AddDays(2), Monday.AddDays(3), Monday.AddDays(4)], CalendarLayout.DaysOf(Monday.AddDays(-1), 7, [DayOfWeek.Saturday, DayOfWeek.Sunday]));
+        Assert.Equal(7, CalendarLayout.DaysOf(Monday, 7, Enum.GetValues<DayOfWeek>()).Count);
+        Assert.Equal(7, CalendarLayout.DaysOf(Monday, 7, []).Count);
+    }
+
+    [Fact]
+    public void BarsJoinTheShownDaysAcrossHiddenDays()
+    {
+        var days = CalendarLayout.DaysOf(Monday.AddDays(-1), 14, [DayOfWeek.Saturday, DayOfWeek.Sunday]);
+        var bars = CalendarLayout.BuildBars([AllDay("weekend", Monday.AddDays(4), 4), AllDay("saturday", Monday.AddDays(5), 1), AllDay("from-sunday", Monday.AddDays(6), 2)], days, out _);
+
+        Assert.Equal((4, 2, 0, true, true), Bar(bars, "weekend"));
+        Assert.DoesNotContain(bars, static x => x.Item.Id == "saturday");
+        Assert.Equal((5, 1, 1, false, true), Bar(bars, "from-sunday"));
     }
 
     [Fact]

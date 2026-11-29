@@ -21,6 +21,9 @@ internal sealed class CalendarScriptBridge(MusselCalendarView view)
     public Task OnShiftAsync(string id, int days, int minutes) => RunAsync(() => view.OnShiftAsync(id, days, minutes));
 
     [JSInvokable]
+    public Task OnStepAsync(string id, int direction) => RunAsync(() => view.OnStepAsync(id, direction));
+
+    [JSInvokable]
     public Task OnExtendAsync(string id, int minutes) => RunAsync(() => view.OnExtendAsync(id, minutes));
 
     [JSInvokable]

@@ -1,8 +1,12 @@
 namespace MusselCalendar;
 
+using System.Numerics;
+
 public readonly struct CalendarRange : IEquatable<CalendarRange>
 {
     private const int ScheduleDays = 30;
+
+    private const int EveryDay = 0b111_1111;
 
     private static readonly DateOnly LastShownMonth = new(DateOnly.MaxValue.Year, 11, 1);
 
@@ -37,6 +41,12 @@ public readonly struct CalendarRange : IEquatable<CalendarRange>
             _ => OfMonth(day, firstDayOfWeek)
         };
 
+    public static CalendarRange Of(CalendarViewKind view, DateOnly day, DayOfWeek firstDayOfWeek, int dayCount, IReadOnlyCollection<DayOfWeek> hiddenDays)
+    {
+        var hidden = view == CalendarViewKind.Days ? HiddenMask(hiddenDays) : 0;
+        return hidden == 0 ? Of(view, day, firstDayOfWeek, dayCount) : OfShownDays(day, dayCount, hidden);
+    }
+
     public static DateOnly Move(CalendarViewKind view, DateOnly day, int direction, int dayCount) =>
         view switch
         {
@@ -47,6 +57,12 @@ public readonly struct CalendarRange : IEquatable<CalendarRange>
             CalendarViewKind.Year => MoveYears(day, direction),
             _ => MoveMonths(day, direction)
         };
+
+    public static DateOnly Move(CalendarViewKind view, DateOnly day, int direction, int dayCount, IReadOnlyCollection<DayOfWeek> hiddenDays)
+    {
+        var hidden = view == CalendarViewKind.Days ? HiddenMask(hiddenDays) : 0;
+        return hidden == 0 ? Move(view, day, direction, dayCount) : MoveShownDays(day, direction, dayCount, hidden);
+    }
 
     public static DateOnly StartOfWeek(DateOnly day, DayOfWeek firstDayOfWeek)
     {
@@ -63,6 +79,24 @@ public readonly struct CalendarRange : IEquatable<CalendarRange>
     public override int GetHashCode() => HashCode.Combine(Start, End);
 
     internal static int DaysIntoWeek(DateOnly day, DayOfWeek firstDayOfWeek) => ((int)day.DayOfWeek - (int)firstDayOfWeek + 7) % 7;
+
+    internal static int HiddenMask(IReadOnlyCollection<DayOfWeek>? days)
+    {
+        if ((days is null) || (days.Count == 0))
+        {
+            return 0;
+        }
+
+        var mask = 0;
+        for (var day = DayOfWeek.Sunday; day <= DayOfWeek.Saturday; day++)
+        {
+            mask |= days.Contains(day) ? 1 << (int)day : 0;
+        }
+
+        return mask == EveryDay ? 0 : mask;
+    }
+
+    internal static bool IsHidden(int mask, DayOfWeek day) => (mask & (1 << (int)day)) != 0;
 
     internal static DateOnly MonthOf(DateOnly day) => day < LastShownMonth ? new DateOnly(day.Year, day.Month, 1) : LastShownMonth;
 
@@ -93,6 +127,12 @@ public readonly struct CalendarRange : IEquatable<CalendarRange>
         return new CalendarRange(start, start.AddDays(weeks * 7));
     }
 
+    private static CalendarRange OfShownDays(DateOnly day, int dayCount, int hidden)
+    {
+        var (start, count, _) = ShownPage(day, dayCount, hidden);
+        return new CalendarRange(ShownDay(start, hidden), ShownDay(start + count - 1, hidden).AddDays(1));
+    }
+
     private static DateOnly MoveDays(DateOnly day, int direction, int pageDays)
     {
         var last = DateOnly.MaxValue.DayNumber - pageDays;
@@ -114,4 +154,54 @@ public readonly struct CalendarRange : IEquatable<CalendarRange>
         var year = (int)Math.Clamp((long)Math.Min(day.Year, last) + direction, DateOnly.MinValue.Year, last);
         return new DateOnly(year, day.Month, Math.Min(day.Day, DateTime.DaysInMonth(year, day.Month)));
     }
+
+    private static DateOnly MoveShownDays(DateOnly day, int direction, int dayCount, int hidden)
+    {
+        var (start, count, last) = ShownPage(day, dayCount, hidden);
+        return ShownDay((int)Math.Clamp(start + ((long)direction * count), 0, last), hidden);
+    }
+
+    private static (int Start, int Count, int Last) ShownPage(DateOnly day, int dayCount, int hidden)
+    {
+        var total = ShownBefore(DateOnly.MaxValue.DayNumber, hidden);
+        var count = Math.Clamp(dayCount, 1, total);
+        return (Math.Min(ShownBefore(day.DayNumber, hidden), total - count), count, total - count);
+    }
+
+    private static int ShownBefore(int number, int hidden)
+    {
+        var weeks = number / 7;
+        var count = weeks * ShownPerWeek(hidden);
+        for (var i = weeks * 7; i < number; i++)
+        {
+            count += IsShown(i, hidden) ? 1 : 0;
+        }
+
+        return count;
+    }
+
+    private static DateOnly ShownDay(int index, int hidden)
+    {
+        var perWeek = ShownPerWeek(hidden);
+        var weeks = index / perWeek;
+        var left = index % perWeek;
+        for (var number = weeks * 7; ; number++)
+        {
+            if (!IsShown(number, hidden))
+            {
+                continue;
+            }
+
+            if (left == 0)
+            {
+                return DateOnly.FromDayNumber(number);
+            }
+
+            left--;
+        }
+    }
+
+    private static int ShownPerWeek(int hidden) => 7 - BitOperations.PopCount((uint)hidden);
+
+    private static bool IsShown(int number, int hidden) => !IsHidden(hidden, DateOnly.FromDayNumber(number).DayOfWeek);
 }

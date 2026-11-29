@@ -1,20 +1,20 @@
 <div @ref="element" @attributes="AdditionalAttributes" class="@RootClass" data-slot="@SlotMinutes" data-hour-height="@HourHeight" data-default-minutes="@DefaultMinutes" data-fit-lanes="@FitText" data-read-only="@ViewReadOnlyText" style="@RootStyle">
     @if (View == CalendarViewKind.Month)
     {
-        <div class="mc-month">
+        <div class="mc-month" style="--mc-days: @weeks[0].Days.Count">
             <div class="mc-month-head">
-                @for (var i = 0; i < 7; i++)
+                @foreach (var day in weeks[0].Days)
                 {
-                    <div class="mc-weekday">@WeekdayName(range.Start.AddDays(i))</div>
+                    <div class="mc-weekday">@WeekdayName(day)</div>
                 }
             </div>
             <div class="mc-weeks" style="--mc-weeks: @weeks.Count">
                 @foreach (var week in weeks)
                 {
                     <div class="mc-week" style="--mc-lanes: @Lanes">
-                        @for (var i = 0; i < 7; i++)
+                        @for (var i = 0; i < week.Days.Count; i++)
                         {
-                            var day = week.Start.AddDays(i);
+                            var day = week.Days[i];
                             var mark = DayMark?.Invoke(day);
                             <div class="@MonthCellClass(day, mark)" data-date="@IsoDate(day)" style="grid-column: @(i + 1)">
                                 <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@MonthDateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@MonthDateText(day)</button>
@@ -31,9 +31,9 @@
                                 <span class="mc-bar-title" title="@bar.Item.Title">@bar.Item.Title</span>
                             </div>
                         }
-                        @for (var i = 0; i < 7; i++)
+                        @for (var i = 0; i < week.Days.Count; i++)
                         {
-                            var day = week.Start.AddDays(i);
+                            var day = week.Days[i];
                             var count = week.More[i];
                             if (count > 0)
                             {
@@ -124,7 +124,7 @@
     }
     else
     {
-        <div class="@TimeGridClass" style="--mc-days: @range.Days">
+        <div class="@TimeGridClass" style="--mc-days: @shownDays.Count">
             <div class="mc-head">
                 @if (IsDual)
                 {
@@ -137,9 +137,8 @@
                 {
                     <div></div>
                 }
-                @for (var i = 0; i < range.Days; i++)
+                @foreach (var day in shownDays)
                 {
-                    var day = range.Start.AddDays(i);
                     var mark = DayMark?.Invoke(day);
                     <div class="@DayHeadClass(day)">
                         <span class="mc-weekday">@WeekdayName(day)</span>
@@ -149,9 +148,9 @@
             </div>
             <div class="mc-allday" style="--mc-lanes: @Math.Max(allDayLanes, 1)">
                 <div class="mc-allday-label">@AllDayText</div>
-                @for (var i = 0; i < range.Days; i++)
+                @for (var i = 0; i < shownDays.Count; i++)
                 {
-                    var day = range.Start.AddDays(i);
+                    var day = shownDays[i];
                     <div class="@AllDayCellClass(day)" data-date="@IsoDate(day)" style="grid-column: @(i + 2)"></div>
                 }
                 @foreach (var bar in allDayBars)
@@ -173,10 +172,10 @@
                     }
                 </div>
                 <div class="mc-columns">
-                    @for (var i = 0; i < range.Days; i++)
+                    @for (var i = 0; i < shownDays.Count; i++)
                     {
                         var index = i;
-                        var day = range.Start.AddDays(i);
+                        var day = shownDays[i];
                         <div class="@ColumnClass(day)" data-date="@IsoDate(day)">
                             @foreach (var segment in timed)
                             {

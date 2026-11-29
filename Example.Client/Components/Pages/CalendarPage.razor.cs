@@ -15,6 +15,8 @@ public sealed partial class CalendarPage
 
     private static readonly CalendarDayMark DayOff = new() { Off = true };
 
+    private static readonly DayOfWeek[] Weekend = [DayOfWeek.Saturday, DayOfWeek.Sunday];
+
     private readonly IReadOnlyList<SampleCalendar> calendars = SampleData.CreateCalendars();
 
     private readonly List<CalendarItem> items = [];
@@ -31,6 +33,8 @@ public sealed partial class CalendarPage
 
     private CalendarOverlapMode overlapMode = CalendarOverlapMode.Columns;
 
+    private bool weekendHidden;
+
     private bool secondary;
 
     private bool readOnly;
@@ -45,7 +49,9 @@ public sealed partial class CalendarPage
 
     private CalendarMoreEventArgs? more;
 
-    private CalendarRange Range => CalendarRange.Of(view, date, firstDayOfWeek, DayCount);
+    private IReadOnlyCollection<DayOfWeek> HiddenDays => weekendHidden ? Weekend : [];
+
+    private CalendarRange Range => CalendarRange.Of(view, date, firstDayOfWeek, DayCount, HiddenDays);
 
     private List<CalendarItem> VisibleItems => [.. items.Where(x => owners[x.Id].Visible)];
 
@@ -131,13 +137,15 @@ public sealed partial class CalendarPage
 
     private void GoToday() => date = DateOnly.FromDateTime(DateTime.Today);
 
-    private void Move(int direction) => date = CalendarRange.Move(view, date, direction, DayCount);
+    private void Move(int direction) => date = CalendarRange.Move(view, date, direction, DayCount, HiddenDays);
 
     private void OnFirstDayChanged(ChangeEventArgs e) =>
         firstDayOfWeek = (DayOfWeek)Int32.Parse((string)e.Value!, CultureInfo.InvariantCulture);
 
     private void OnOverlapChanged(ChangeEventArgs e) =>
         overlapMode = (CalendarOverlapMode)Int32.Parse((string)e.Value!, CultureInfo.InvariantCulture);
+
+    private void OnWeekendChanged(ChangeEventArgs e) => weekendHidden = (string?)e.Value == "1";
 
     private void OnSecondaryChanged(ChangeEventArgs e) => secondary = (string?)e.Value == "1";
 

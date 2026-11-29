@@ -41,6 +41,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private CalendarRange range;
 
+    private List<DateOnly> shownDays = [];
+
     private List<BarSegment> allDayBars = [];
 
     private List<TimedSegment> timed = [];
@@ -81,6 +83,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     [Parameter]
     public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
+
+    [Parameter]
+    public IReadOnlyCollection<DayOfWeek> HiddenDays { get; set; } = [];
 
     [Parameter]
     public IReadOnlyList<CalendarItem> Items { get; set; } = [];
@@ -220,7 +225,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         }
 
         FindRepeatedIds();
-        range = CalendarRange.Of(View, Date, FirstDayOfWeek, DayCount);
+        range = CalendarRange.Of(View, Date, FirstDayOfWeek, DayCount, HiddenDays);
+        shownDays = CalendarLayout.DaysOf(range.Start, range.Days, View is CalendarViewKind.Week or CalendarViewKind.Days ? HiddenDays : null);
         weeks.Clear();
         allDayBars = [];
         timed = [];
@@ -240,8 +246,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
                 dayCounts = CalendarLayout.CountDays(Items, range);
                 break;
             default:
-                allDayBars = CalendarLayout.BuildBars(Items.Where(CalendarLayout.InAllDayLane), range.Start, range.Days, out allDayLanes);
-                timed = CalendarLayout.BuildTimed(Items, range.Start, range.Days, SlotMinutes, OverlapMode);
+                allDayBars = CalendarLayout.BuildBars(Items.Where(CalendarLayout.InAllDayLane), shownDays, out allDayLanes);
+                timed = CalendarLayout.BuildTimed(Items, shownDays, SlotMinutes, OverlapMode);
                 break;
         }
     }
@@ -326,15 +332,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         }
     }
 
-    internal async Task OnShiftAsync(string id, int days, int minutes)
-    {
-        var item = Find(id);
-        var offset = ((Int128)days * TimeSpan.TicksPerDay) + ((Int128)minutes * TimeSpan.TicksPerMinute);
-        if ((item is not null) && !item.ReadOnly && !ReadOnly && TryShift(item.Start, offset, out var start) && TryShift(item.End, offset, out var end))
-        {
-            await ItemChanged.InvokeAsync(new CalendarItemChangeEventArgs(item, start, end, item.AllDay)).ConfigureAwait(true);
-        }
-    }
+    internal Task OnShiftAsync(string id, int days, int minutes) =>
+        Find(id) is { } item ? ShiftAsync(item, ((Int128)days * TimeSpan.TicksPerDay) + ((Int128)minutes * TimeSpan.TicksPerMinute)) : Task.CompletedTask;
+
+    internal Task OnStepAsync(string id, int direction) =>
+        Find(id) is { } item ? ShiftAsync(item, (Int128)StepDays(CalendarLayout.FirstDay(item), direction) * TimeSpan.TicksPerDay) : Task.CompletedTask;
 
     internal async Task OnExtendAsync(string id, int minutes)
     {
@@ -433,7 +435,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         weeks.Clear();
         for (var start = range.Start; start < range.End; start = start.AddDays(7))
         {
-            weeks.Add(CalendarLayout.BuildMonthWeek(Items, start, Lanes));
+            weeks.Add(CalendarLayout.BuildMonthWeek(Items, CalendarLayout.DaysOf(start, 7, HiddenDays), Lanes));
         }
     }
 
@@ -481,6 +483,27 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             today = day;
             StateHasChanged();
         });
+
+    private async Task ShiftAsync(CalendarItem item, Int128 offset)
+    {
+        if (!item.ReadOnly && !ReadOnly && TryShift(item.Start, offset, out var start) && TryShift(item.End, offset, out var end))
+        {
+            await ItemChanged.InvokeAsync(new CalendarItemChangeEventArgs(item, start, end, item.AllDay)).ConfigureAwait(true);
+        }
+    }
+
+    private int StepDays(DateOnly first, int direction)
+    {
+        var step = direction < 0 ? -1 : 1;
+        var hidden = View is CalendarViewKind.Week or CalendarViewKind.Days or CalendarViewKind.Month ? CalendarRange.HiddenMask(HiddenDays) : 0;
+        var number = first.DayNumber + step;
+        while ((number > 0) && (number < DateOnly.MaxValue.DayNumber) && CalendarRange.IsHidden(hidden, DateOnly.FromDayNumber(number).DayOfWeek))
+        {
+            number += step;
+        }
+
+        return number - first.DayNumber;
+    }
 
     private CalendarItem? Find(string id) => Items.FirstOrDefault(x => String.Equals(x.Id, id, StringComparison.Ordinal));
 

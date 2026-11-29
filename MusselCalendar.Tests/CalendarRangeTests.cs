@@ -44,6 +44,41 @@ public sealed class CalendarRangeTests
     }
 
     [Fact]
+    public void DaysViewCountsOnlyTheShownDays()
+    {
+        DayOfWeek[] weekend = [DayOfWeek.Saturday, DayOfWeek.Sunday];
+        var thursday = new DateOnly(2026, 11, 12);
+
+        var range = CalendarRange.Of(CalendarViewKind.Days, thursday, DayOfWeek.Sunday, 4, weekend);
+        Assert.Equal((thursday, new DateOnly(2026, 11, 18)), (range.Start, range.End));
+        range = CalendarRange.Of(CalendarViewKind.Days, thursday.AddDays(2), DayOfWeek.Sunday, 4, weekend);
+        Assert.Equal((new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 20)), (range.Start, range.End));
+        range = CalendarRange.Of(CalendarViewKind.Days, DateOnly.MaxValue, DayOfWeek.Sunday, 4, weekend);
+        Assert.Equal((new DateOnly(9999, 12, 27), DateOnly.MaxValue), (range.Start, range.End));
+        range = CalendarRange.Of(CalendarViewKind.Days, thursday, DayOfWeek.Sunday, Int32.MaxValue, [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday]);
+        Assert.Equal((new DateOnly(1, 1, 7), new DateOnly(9999, 12, 27)), (range.Start, range.End));
+        Assert.Equal(CalendarRange.Of(CalendarViewKind.Week, thursday, DayOfWeek.Sunday, 4), CalendarRange.Of(CalendarViewKind.Week, thursday, DayOfWeek.Sunday, 4, weekend));
+        Assert.Equal(CalendarRange.Of(CalendarViewKind.Days, thursday, DayOfWeek.Sunday, 4), CalendarRange.Of(CalendarViewKind.Days, thursday, DayOfWeek.Sunday, 4, Enum.GetValues<DayOfWeek>()));
+    }
+
+    [Fact]
+    public void DaysViewMovesByTheShownDays()
+    {
+        DayOfWeek[] weekend = [DayOfWeek.Saturday, DayOfWeek.Sunday];
+        var thursday = new DateOnly(2026, 11, 12);
+
+        Assert.Equal(new DateOnly(2026, 11, 18), CalendarRange.Move(CalendarViewKind.Days, thursday, 1, 4, weekend));
+        Assert.Equal(new DateOnly(2026, 11, 6), CalendarRange.Move(CalendarViewKind.Days, thursday, -1, 4, weekend));
+        Assert.Equal(new DateOnly(2026, 11, 20), CalendarRange.Move(CalendarViewKind.Days, thursday.AddDays(2), 1, 4, weekend));
+        Assert.Equal(new DateOnly(2026, 11, 10), CalendarRange.Move(CalendarViewKind.Days, thursday.AddDays(2), -1, 4, weekend));
+        Assert.Equal(DateOnly.MinValue, CalendarRange.Move(CalendarViewKind.Days, thursday, Int32.MinValue, 4, weekend));
+        Assert.Equal(new DateOnly(9999, 12, 27), CalendarRange.Move(CalendarViewKind.Days, thursday, Int32.MaxValue, 4, weekend));
+        Assert.Equal(new DateOnly(9999, 12, 27), CalendarRange.Move(CalendarViewKind.Days, DateOnly.MaxValue, 1, 4, weekend));
+        Assert.Equal(thursday.AddDays(2), CalendarRange.Move(CalendarViewKind.Day, thursday.AddDays(1), 1, 4, weekend));
+        Assert.Equal(CalendarRange.Move(CalendarViewKind.Week, thursday, 1, 4), CalendarRange.Move(CalendarViewKind.Week, thursday, 1, 4, weekend));
+    }
+
+    [Fact]
     public void ScheduleCoversThirtyDaysFromDate()
     {
         var range = CalendarRange.Of(CalendarViewKind.Schedule, new DateOnly(2026, 3, 31), DayOfWeek.Sunday, 4);

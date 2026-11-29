@@ -36,6 +36,33 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public void HiddenDaysLeaveTheWeekAndTheMonthButNotTheOtherViews()
+    {
+        var cut = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.HiddenDays, [DayOfWeek.Saturday, DayOfWeek.Sunday])
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        Assert.Equal(["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"], cut.FindAll(".mc-column").Select(static x => x.GetAttribute("data-date")));
+        Assert.Contains("--mc-days: 5", cut.Find(".mc-timegrid").GetAttribute("style"), StringComparison.Ordinal);
+        Assert.Equal(5, cut.FindAll(".mc-allday-cell").Count);
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Month));
+        Assert.Equal(["Mon", "Tue", "Wed", "Thu", "Fri"], cut.FindAll(".mc-month-head .mc-weekday").Select(static x => x.TextContent));
+        Assert.Contains("--mc-days: 5", cut.Find(".mc-month").GetAttribute("style"), StringComparison.Ordinal);
+        Assert.All(cut.FindAll(".mc-week"), static week => Assert.Equal(5, week.QuerySelectorAll(".mc-cell").Length));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Days).Add(static p => p.Date, Thursday));
+        Assert.Equal(["2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17"], cut.FindAll(".mc-column").Select(static x => x.GetAttribute("data-date")));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Days).Add(static p => p.Date, Thursday.AddDays(2)));
+        Assert.Equal(["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"], cut.FindAll(".mc-column").Select(static x => x.GetAttribute("data-date")));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Day).Add(static p => p.Date, Thursday.AddDays(2)));
+        Assert.Equal(["2026-11-14"], cut.FindAll(".mc-column").Select(static x => x.GetAttribute("data-date")));
+    }
+
+    [Fact]
     public async Task AScrollAskedForWhileTheScriptIsAttachingRunsAfterIt()
     {
         var runtime = new LateRuntime { Module = { Hold = "attach" } };
@@ -440,6 +467,31 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public async Task StepsSkipTheHiddenDaysInTheViewsThatLeaveThemOut()
+    {
+        var friday = Thursday.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var timed = new CalendarItem { Id = "a", Title = "a", Start = friday.AddHours(9), End = friday.AddHours(10) };
+        var weekend = new CalendarItem { Id = "b", Title = "b", Start = friday.AddDays(1), End = friday.AddDays(4), AllDay = true };
+        var changes = new List<CalendarItemChangeEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.HiddenDays, [DayOfWeek.Saturday, DayOfWeek.Sunday])
+            .Add(static p => p.Items, new[] { timed, weekend })
+            .Add(static p => p.ItemChanged, changes.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        await cut.InvokeAsync(() => bridge.OnStepAsync("a", 1));
+        await cut.InvokeAsync(() => bridge.OnStepAsync("a", -1));
+        await cut.InvokeAsync(() => bridge.OnStepAsync("b", 1));
+        await cut.InvokeAsync(() => bridge.OnStepAsync("b", -1));
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Day));
+        await cut.InvokeAsync(() => bridge.OnStepAsync("a", 1));
+
+        Assert.Equal([friday.AddDays(3).AddHours(9), friday.AddDays(-1).AddHours(9), friday.AddDays(3), friday, friday.AddDays(1).AddHours(9)], changes.Select(static x => x.Start));
+        Assert.All(changes, static x => Assert.Equal(x.Item.End - x.Item.Start, x.End - x.Start));
+    }
+
+    [Fact]
     public async Task ReadOnlyItemIsNotChanged()
     {
         var item = Item("a", 9, 10);
@@ -452,6 +504,7 @@ public sealed class MusselCalendarViewTests : BunitContext
 
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnMoveAsync("a", "2026-11-13T12:00:00", "2026-11-13T13:00:00", false));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnShiftAsync("a", 1, 0));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnStepAsync("a", 1));
         await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnResizeAsync("a", "2026-11-13T11:00:00"));
 
         Assert.False(raised);
