@@ -33,6 +33,8 @@ public sealed partial class CalendarPage
 
     private bool weekendHidden;
 
+    private bool weekNumbers;
+
     private bool sideBySide;
 
     private bool secondary;
@@ -148,6 +150,8 @@ public sealed partial class CalendarPage
         overlapMode = (CalendarOverlapMode)Int32.Parse((string)e.Value!, CultureInfo.InvariantCulture);
 
     private void OnWeekendChanged(ChangeEventArgs e) => weekendHidden = (string?)e.Value == "1";
+
+    private void OnWeekNumbersChanged(ChangeEventArgs e) => weekNumbers = (string?)e.Value == "1";
 
     private void OnLayoutChanged(ChangeEventArgs e) => sideBySide = (string?)e.Value == "1";
 

@@ -30,6 +30,44 @@ public sealed class MusselMiniMonthTests : BunitContext
     }
 
     [Fact]
+    public void WeekNumbersHeadEachRowWithTheIsoWeekOfItsMonday()
+    {
+        var cut = Render<MusselMiniMonth>(static parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.ShowWeekNumbers, true)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        var numbers = cut.FindAll("tbody th.mm-week-number");
+        Assert.Equal(["45", "46", "47", "48", "49", "50"], numbers.Select(static x => x.TextContent));
+        Assert.All(numbers, static x => Assert.Equal("row", x.GetAttribute("scope")));
+        Assert.Single(cut.FindAll("thead td.mm-week-head"));
+        Assert.Equal(42, cut.FindAll(".mm-day").Count);
+
+        cut.Render(static parameters => parameters.Add(static p => p.FirstDayOfWeek, DayOfWeek.Monday));
+        Assert.Equal(["44", "45", "46", "47", "48", "49"], cut.FindAll("tbody th.mm-week-number").Select(static x => x.TextContent));
+
+        cut.Render(static parameters => parameters.Add(static p => p.ShowWeekNumbers, false));
+        Assert.Empty(cut.FindAll(".mm-week-number, .mm-week-head"));
+    }
+
+    [Fact]
+    public void WeekNumbersReachTheFirstAndTheLastWeekOfTheCalendar()
+    {
+        var first = Render<MusselMiniMonth>(static parameters => parameters
+            .Add(static p => p.Date, DateOnly.MinValue)
+            .Add(static p => p.ShowWeekNumbers, true)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], first.FindAll("tbody th.mm-week-number").Select(static x => x.TextContent));
+
+        var last = Render<MusselMiniMonth>(static parameters => parameters
+            .Add(static p => p.Date, DateOnly.MaxValue)
+            .Add(static p => p.FirstDayOfWeek, DayOfWeek.Friday)
+            .Add(static p => p.ShowWeekNumbers, true)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+        Assert.Equal(["48", "49", "50", "51", "52", "52"], last.FindAll("tbody th.mm-week-number").Select(static x => x.TextContent));
+    }
+
+    [Fact]
     public void GridFollowsDatePickerPattern()
     {
         var clock = new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 10, 9, 0, 0, TimeSpan.Zero) };

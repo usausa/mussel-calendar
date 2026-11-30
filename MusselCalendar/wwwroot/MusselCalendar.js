@@ -43,6 +43,7 @@ export const neighborResource = (ids, current, step) => {
     const next = index < 0 ? -1 : index + step;
     return (next >= 0) && (next < ids.length) ? ids[next] : null;
 };
+const dayIndexOf = (cell) => cell.cellIndex - (cell.parentElement?.querySelector('th') ? 1 : 0);
 const stepOf = (cell, e) => {
     const date = cell.dataset.date;
     switch (e.key) {
@@ -55,9 +56,9 @@ const stepOf = (cell, e) => {
         case 'ArrowDown':
             return addDays(date, 7);
         case 'Home':
-            return addDays(date, -cell.cellIndex);
+            return addDays(date, -dayIndexOf(cell));
         case 'End':
-            return addDays(date, 6 - cell.cellIndex);
+            return addDays(date, 6 - dayIndexOf(cell));
         case 'PageUp':
             return addMonths(date, e.shiftKey ? -12 : -1);
         case 'PageDown':
@@ -636,7 +637,10 @@ class Calendar {
         element.classList.toggle('mc-preview-range', !item);
         const style = item ? getComputedStyle(item) : null;
         element.style.backgroundColor = style?.backgroundColor ?? '';
+        element.style.backgroundImage = style?.backgroundImage ?? '';
         element.style.color = style?.color ?? '';
+        element.style.textDecorationLine = style?.textDecorationLine ?? '';
+        element.style.setProperty('--mc-preview-edge', (style && (style.boxShadow !== 'none')) ? style.boxShadow : '');
         element.textContent = item ? (item.querySelector('.mc-event-title, .mc-bar-title')?.textContent ?? '') : '';
         return element;
     }

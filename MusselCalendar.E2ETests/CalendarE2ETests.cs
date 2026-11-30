@@ -681,6 +681,155 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         return sample;
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task WeekNumbersSitLeftOfTheRowsAndHomeStillReachesTheFirstDay(string mode)
+    {
+        var sample = await OpenAsync(mode);
+        await sample.Page.Locator("select[aria-label='週番号']").SelectOptionAsync("1");
+        await sample.ShowAsync("月");
+
+        var numbers = sample.Calendar.Locator(".mc-week-number");
+        await Expect(numbers.First).ToBeVisibleAsync();
+        Assert.Equal(await sample.Calendar.Locator(".mc-week").CountAsync(), await numbers.CountAsync());
+        var cells = sample.Calendar.Locator(".mc-week").First.Locator(".mc-month-cell");
+        var number = (await numbers.First.BoundingBoxAsync())!;
+        var first = (await cells.First.BoundingBoxAsync())!;
+        Assert.True(number.X + number.Width <= first.X + 1);
+        var heads = sample.Calendar.Locator(".mc-month-head .mc-weekday");
+        for (var i = 0; i < 7; i++)
+        {
+            var head = (await heads.Nth(i).BoundingBoxAsync())!;
+            var cell = (await cells.Nth(i).BoundingBoxAsync())!;
+            Assert.Equal(head.X + (head.Width / 2), cell.X + (cell.Width / 2), 1.5);
+        }
+
+        var row = sample.Page.Locator(".mussel-mini-month tbody tr").Nth(2);
+        await Expect(row.Locator("th.mm-week-number")).ToHaveCountAsync(1);
+        await row.Locator("td.mm-day").Nth(3).ClickAsync();
+        await sample.Page.Keyboard.PressAsync("Home");
+        await Expect(row.Locator("td.mm-day").First).ToBeFocusedAsync();
+        await sample.Page.Keyboard.PressAsync("End");
+        await Expect(row.Locator("td.mm-day").Nth(6)).ToBeFocusedAsync();
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task ResponsesAreDrawnAsOutlinesStripesAndStrikes(string mode)
+    {
+        var sample = await OpenAsync(mode);
+        await sample.ShowAsync("週");
+        var waiting = sample.Calendar.Locator(".mc-event", new() { HasText = "設計レビュー" });
+        var trip = sample.Calendar.Locator(".mc-allday .mc-bar", new() { HasText = "出張" });
+        await Expect(waiting).ToHaveAttributeAsync("data-response", "needs-action");
+        await Expect(sample.Calendar.Locator(".mc-event", new() { HasText = "1on1" })).ToHaveAttributeAsync("data-response", "tentative");
+        await Expect(sample.Calendar.Locator(".mc-event", new() { HasText = "朝会" })).ToHaveAttributeAsync("data-response", "declined");
+        await Expect(trip).ToHaveAttributeAsync("data-response", "tentative");
+
+        var looks = await sample.Calendar.EvaluateAsync<string[]>(
+            """
+            root => {
+                const style = (selector) => getComputedStyle(root.querySelector(selector));
+                const muted = document.createElement('span');
+                muted.style.color = 'var(--mussel-calendar-muted)';
+                root.appendChild(muted);
+                const waiting = style(".mc-event[data-response='needs-action']");
+                const declined = style(".mc-event[data-response='declined']");
+                const looks = [
+                    getComputedStyle(root).backgroundColor, waiting.backgroundColor, waiting.boxShadow,
+                    style(".mc-event[data-response='tentative']").backgroundImage, style(".mc-allday .mc-bar[data-response='tentative']").backgroundImage,
+                    declined.textDecorationLine, declined.color, getComputedStyle(muted).color];
+                muted.remove();
+                return looks;
+            }
+            """);
+        Assert.Equal(looks[0], looks[1]);
+        Assert.Contains(" 1px 0px 0px 0px inset", looks[2], StringComparison.Ordinal);
+        Assert.Contains("-1px 0px 0px 0px inset", looks[2], StringComparison.Ordinal);
+        Assert.StartsWith("repeating-linear-gradient", looks[3], StringComparison.Ordinal);
+        Assert.StartsWith("repeating-linear-gradient", looks[4], StringComparison.Ordinal);
+        Assert.Equal("line-through", looks[5]);
+        Assert.Equal(looks[7], looks[6]);
+
+        const string contrast =
+            """
+            element => {
+                const luminance = (color) => {
+                    const context = document.createElement('canvas').getContext('2d');
+                    context.fillStyle = color;
+                    context.fillRect(0, 0, 1, 1);
+                    const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => ((v / 255) <= 0.04045 ? (v / 255) / 12.92 : Math.pow(((v / 255) + 0.055) / 1.055, 2.4)));
+                    return (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
+                };
+                element.style.setProperty('--mc-color', '#f6bf26');
+                const style = getComputedStyle(element);
+                const [light, dark] = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
+                return (light + 0.05) / (dark + 0.05);
+            }
+            """;
+        Assert.True(await waiting.EvaluateAsync<double>(contrast) >= 4.5);
+        await sample.Page.GetByRole(AriaRole.Button, new() { Name = "暗い配色" }).ClickAsync();
+        await sample.Page.WaitForFunctionAsync("() => document.querySelector('.mussel-dark') !== null");
+        Assert.True(await waiting.EvaluateAsync<double>(contrast) >= 4.5);
+
+        var first = DateOnly.ParseExact(await trip.GetAttributeAsync("data-first") ?? string.Empty, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await sample.Page.Locator($".mussel-mini-month td[data-date='{first.AddDays(-2):yyyy-MM-dd}']").ClickAsync();
+        await sample.ShowAsync("スケジュール");
+        await Expect(sample.Calendar.Locator(".mc-schedule-item[data-response='needs-action']")).ToBeVisibleAsync();
+        var dots = await sample.Calendar.EvaluateAsync<string[]>(
+            """
+            root => {
+                const dot = (response) => getComputedStyle(root.querySelector(`.mc-schedule-item[data-response='${response}'] .mc-dot`));
+                return [dot('needs-action').backgroundColor, dot('needs-action').boxShadow, dot('declined').backgroundColor, dot('tentative').backgroundImage];
+            }
+            """);
+        Assert.Equal("rgba(0, 0, 0, 0)", dots[0]);
+        Assert.Contains("inset", dots[1], StringComparison.Ordinal);
+        Assert.Equal("rgba(0, 0, 0, 0)", dots[2]);
+        Assert.StartsWith("repeating-linear-gradient", dots[3], StringComparison.Ordinal);
+
+        await sample.Page.Locator($".mussel-mini-month td[data-date='{first.AddDays(1):yyyy-MM-dd}']").ClickAsync();
+        await sample.ShowAsync("日");
+        var middle = sample.Calendar.Locator(".mc-allday .mc-bar.mc-continues-left.mc-continues-right[data-response='tentative']");
+        await Expect(middle).ToBeVisibleAsync();
+        var shadow = await middle.EvaluateAsync<string>("element => getComputedStyle(element).boxShadow");
+        Assert.Contains("0px 1px 0px 0px inset", shadow, StringComparison.Ordinal);
+        Assert.DoesNotContain(" 1px 0px 0px 0px inset", shadow, StringComparison.Ordinal);
+        Assert.DoesNotContain("-1px 0px 0px 0px inset", shadow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheDragPreviewKeepsTheLookOfTheResponse()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var looks = new List<string[]>();
+        foreach (var title in new[] { "朝会", "1on1", "定例会議" })
+        {
+            var item = sample.Calendar.Locator(".mc-event", new() { HasText = title }).First;
+            await Expect(item).ToBeVisibleAsync();
+            await item.EvaluateAsync("element => element.scrollIntoView({ block: 'center' })");
+            var box = await item.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+            var (x, y) = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+            await page.Mouse.MoveAsync(x, y);
+            await page.Mouse.DownAsync();
+            await page.Mouse.MoveAsync(x, y + 30, new() { Steps = 5 });
+            var preview = page.Locator(".mc-preview").First;
+            await Expect(preview).ToBeVisibleAsync();
+            looks.Add(await preview.EvaluateAsync<string[]>("element => { const style = getComputedStyle(element); return [style.backgroundImage, style.boxShadow, style.textDecorationLine]; }"));
+            await page.Keyboard.PressAsync("Escape");
+            await page.Mouse.UpAsync();
+        }
+
+        Assert.Equal("line-through", looks[0][2]);
+        Assert.Contains("inset", looks[0][1], StringComparison.Ordinal);
+        Assert.StartsWith("repeating-linear-gradient", looks[1][0], StringComparison.Ordinal);
+        Assert.Equal("none", looks[1][2]);
+        Assert.Equal("none", looks[2][0]);
+        Assert.DoesNotContain("inset", looks[2][1], StringComparison.Ordinal);
+    }
+
     private async Task<SamplePage> OpenAsync(string mode, bool touch = false, bool clock = false) =>
         opened = await app.OpenAsync(string.Empty, mode, touch, clock).ConfigureAwait(true);
 }

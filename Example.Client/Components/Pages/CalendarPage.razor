@@ -21,6 +21,10 @@
             <option value="0">週末も出す</option>
             <option value="1">週末を隠す</option>
         </select>
+        <select class="app-select" aria-label="週番号" value="@(weekNumbers ? "1" : "0")" @onchange="OnWeekNumbersChanged">
+            <option value="0">週番号なし</option>
+            <option value="1">週番号を出す</option>
+        </select>
         <select class="app-select" aria-label="カレンダーの並べ方" value="@(sideBySide ? "1" : "0")" @onchange="OnLayoutChanged">
             <option value="0">カレンダーを重ねる</option>
             <option value="1">カレンダーを並べる</option>
@@ -44,7 +48,7 @@
     </div>
     <div class="app-side">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNow">作成</MudButton>
-        <MusselMiniMonth @bind-Date="date" FirstDayOfWeek="firstDayOfWeek" Highlight="Range" DayMark="MarkOf" PreviousText="前の月" NextText="次の月" />
+        <MusselMiniMonth @bind-Date="date" FirstDayOfWeek="firstDayOfWeek" ShowWeekNumbers="weekNumbers" Highlight="Range" DayMark="MarkOf" PreviousText="前の月" NextText="次の月" />
         <div class="app-calendars">
             <span class="app-heading">マイカレンダー</span>
             @foreach (var calendar in calendars)
@@ -61,6 +65,7 @@
                             Date="date"
                             FirstDayOfWeek="firstDayOfWeek"
                             HiddenDays="HiddenDays"
+                            ShowWeekNumbers="weekNumbers"
                             OverlapMode="overlapMode"
                             ReadOnly="readOnly"
                             Items="VisibleItems"
@@ -70,6 +75,9 @@
                             MoreFormat="他 {0} 件"
                             EmptyText="予定はありません"
                             ItemCountFormat="予定 {0} 件"
+                            NeedsActionText="未回答"
+                            TentativeText="未定"
+                            DeclinedText="不参加"
                             ScheduleDayFormat="M月 (ddd)"
                             SecondaryOffset="SecondaryOffset"
                             TimeZoneText="@LocalZoneText"

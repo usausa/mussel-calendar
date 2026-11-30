@@ -90,6 +90,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     public IReadOnlyCollection<DayOfWeek> HiddenDays { get; set; } = [];
 
     [Parameter]
+    public bool ShowWeekNumbers { get; set; }
+
+    [Parameter]
     public IReadOnlyList<CalendarItem> Items { get; set; } = [];
 
     [Parameter]
@@ -130,6 +133,15 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     [Parameter]
     public string ItemCountFormat { get; set; } = "Events: {0}";
+
+    [Parameter]
+    public string NeedsActionText { get; set; } = "Not responded";
+
+    [Parameter]
+    public string TentativeText { get; set; } = "Maybe";
+
+    [Parameter]
+    public string DeclinedText { get; set; } = "Declined";
 
     [Parameter]
     public string HourFormat { get; set; } = "H:mm";
@@ -662,10 +674,36 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string MonthDateText(DateOnly day) => day.Day == 1 ? day.ToString(MonthDayFormat ?? (CalendarCulture.IsDayFirst(FormatCulture) ? "d/M" : "M/d"), FormatCulture) : day.Day.ToString(FormatCulture);
 
-    private string ItemLabel(CalendarItem item) =>
-        item.AllDay
+    private string ItemLabel(CalendarItem item)
+    {
+        var label = item.AllDay
             ? $"{item.Title}, {AllDayText}"
             : $"{item.Title}, {item.Start.ToString("g", FormatCulture)} – {item.End.ToString("g", FormatCulture)}";
+        if (!String.IsNullOrEmpty(item.Location))
+        {
+            label = $"{label}, {item.Location}";
+        }
+
+        return ResponseText(item.Response) is { Length: > 0 } response ? $"{label}, {response}" : label;
+    }
+
+    private string? ResponseText(CalendarResponse response) =>
+        response switch
+        {
+            CalendarResponse.NeedsAction => NeedsActionText,
+            CalendarResponse.Tentative => TentativeText,
+            CalendarResponse.Declined => DeclinedText,
+            _ => null
+        };
+
+    private static string? ResponseName(CalendarItem item) =>
+        item.Response switch
+        {
+            CalendarResponse.NeedsAction => "needs-action",
+            CalendarResponse.Tentative => "tentative",
+            CalendarResponse.Declined => "declined",
+            _ => null
+        };
 
     private string DayHeadClass(DateOnly day) => day == today ? "mc-day-head mc-today" : "mc-day-head";
 
@@ -706,8 +744,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private static string ResourceHeadStyle(int index, CalendarResource resource) =>
         String.Create(CultureInfo.InvariantCulture, $"grid-row: 2; grid-column: {index + 2}; {ResourceColor(resource)}");
 
-    private string EventClass(TimedSegment segment) =>
-        (segment.EndMinute - segment.StartMinute) * HourHeight / 60.0 < ShortHeight ? "mc-event mc-short" : "mc-event";
+    private string EventClass(TimedSegment segment) => IsShort(segment) ? "mc-event mc-short" : "mc-event";
+
+    private bool IsShort(TimedSegment segment) => (segment.EndMinute - segment.StartMinute) * HourHeight / 60.0 < ShortHeight;
+
+    private bool ShowsLocation(TimedSegment segment) => !String.IsNullOrEmpty(segment.Item.Location) && !IsShort(segment);
 
     private string EventStyle(TimedSegment segment, CalendarResource? resource)
     {

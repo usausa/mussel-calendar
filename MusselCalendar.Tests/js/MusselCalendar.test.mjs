@@ -27,6 +27,12 @@ test('home and end reach the first and the last day of the calendar', () => {
     assert.equal(key('2026-11-18', 'Home', 3), '2026-11-15');
 });
 
+test('home and end skip the week number at the start of a row', () => {
+    const numbered = (date, name, cellIndex) => targetOf({ dataset: { date }, cellIndex, parentElement: { querySelector: () => ({}) } }, { key: name, shiftKey: false });
+    assert.equal(numbered('2026-11-18', 'Home', 4), '2026-11-15');
+    assert.equal(numbered('2026-11-18', 'End', 4), '2026-11-21');
+});
+
 test('resource keys stop at the first and the last resource', () => {
     const ids = ['a', 'b', 'c'];
     assert.equal(neighborResource(ids, 'b', -1), 'a');

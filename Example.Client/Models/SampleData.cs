@@ -35,14 +35,14 @@ public static class SampleData
         var week = CalendarRange.StartOfWeek(today, DayOfWeek.Sunday);
         var builder = new Builder(week);
 
-        yield return builder.Timed(work, "定例会議", 1, 10, 11);
-        yield return builder.Timed(work, "設計レビュー", 1, 10.5, 12);
-        yield return builder.Timed(work, "1on1", 1, 11, 11.5);
-        yield return builder.Timed(work, "朝会", 1, 9, 9.25);
+        yield return builder.Timed(work, "定例会議", 1, 10, 11, "会議室 A");
+        yield return builder.Timed(work, "設計レビュー", 1, 10.5, 12, "オンライン", CalendarResponse.NeedsAction);
+        yield return builder.Timed(work, "1on1", 1, 11, 11.5, response: CalendarResponse.Tentative);
+        yield return builder.Timed(work, "朝会", 1, 9, 9.25, response: CalendarResponse.Declined);
         yield return builder.Timed(home, "ランチ", 2, 12, 13);
         yield return builder.Shared([work, home], "打ち合わせ", 2, 15, 16);
         yield return builder.Timed(work, "研修", 2, 9, 33);
-        yield return builder.AllDay(work, "出張", 3, 3, false);
+        yield return builder.AllDay(work, "出張", 3, 3, false, CalendarResponse.Tentative);
         yield return builder.Timed(work, "夜間作業", 4, 22, 26);
         yield return builder.Timed(home, "ジム", 4, 19, 20.5);
         yield return builder.AllDay(home, "誕生日", 6, 1, false);
@@ -67,16 +67,18 @@ public static class SampleData
             this.week = week;
         }
 
-        public CalendarItem Timed(SampleCalendar calendar, string title, int day, double startHour, double endHour)
+        public CalendarItem Timed(SampleCalendar calendar, string title, int day, double startHour, double endHour, string? location = null, CalendarResponse response = CalendarResponse.Accepted)
         {
             var start = week.AddDays(day).ToDateTime(TimeOnly.MinValue);
             return new CalendarItem
             {
                 Id = NextId(),
                 Title = title,
+                Location = location,
                 Start = start.AddHours(startHour),
                 End = start.AddHours(endHour),
                 Color = calendar.Color,
+                Response = response,
                 ReadOnly = calendar.ReadOnly,
                 ResourceIds = [calendar.Name]
             };
@@ -95,7 +97,7 @@ public static class SampleData
             };
         }
 
-        public CalendarItem AllDay(SampleCalendar calendar, string title, int day, int days, bool readOnly)
+        public CalendarItem AllDay(SampleCalendar calendar, string title, int day, int days, bool readOnly, CalendarResponse response = CalendarResponse.Accepted)
         {
             var start = week.AddDays(day).ToDateTime(TimeOnly.MinValue);
             return new CalendarItem
@@ -106,6 +108,7 @@ public static class SampleData
                 End = start.AddDays(days),
                 AllDay = true,
                 Color = calendar.Color,
+                Response = response,
                 ReadOnly = readOnly || calendar.ReadOnly,
                 ResourceIds = [calendar.Name]
             };

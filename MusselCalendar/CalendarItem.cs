@@ -6,6 +6,8 @@ public sealed class CalendarItem
 
     public required string Title { get; set; }
 
+    public string? Location { get; set; }
+
     public DateTime Start { get; set; }
 
     public DateTime End { get; set; }
@@ -13,6 +15,8 @@ public sealed class CalendarItem
     public bool AllDay { get; set; }
 
     public string? Color { get; set; }
+
+    public CalendarResponse Response { get; set; }
 
     public bool ReadOnly { get; set; }
 

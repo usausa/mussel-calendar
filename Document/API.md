@@ -11,6 +11,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `DayCount` | `int` | `4` | Days of `Days` |
 | `FirstDayOfWeek` | `DayOfWeek` | `Sunday` | The first day of `Week`, `Month` and `Year` |
 | `HiddenDays` | `IReadOnlyCollection<DayOfWeek>` | empty | Days of the week that `Week`, `Days` and `Month` leave out, such as Saturday and Sunday; `Days` shows `DayCount` days from `Date` without them, and `Day` shows any day. An item over them shows on the shown days; every day given hides none |
+| `ShowWeekNumbers` | `bool` | `false` | Writes the week number of each row of `Month` in a column at its left: the ISO 8601 week of the Monday of the row, whatever `FirstDayOfWeek` is. The other views do not write it |
 | `Items` | `IReadOnlyList<CalendarItem>` | empty | The items to show |
 | `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
@@ -25,6 +26,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `MoreFormat` | `string` | `+{0}` | The text of the hidden items of a month cell |
 | `EmptyText` | `string` | `No events` | The text of a schedule without items. The schedule lists only the days with items, out of the 30 days from `Date` |
 | `ItemCountFormat` | `string` | `Events: {0}` | The count of items added to the label of a day in the year view |
+| `NeedsActionText`, `TentativeText`, `DeclinedText` | `string` | `Not responded`, `Maybe`, `Declined` | The `Response` of an item, read last in its label; `Accepted` and an empty text add nothing |
 | `HourFormat`, `TimeFormat` | `string` | `H:mm` | Formats of the hour labels and of the times of items, such as `h tt` and `h:mm tt`. A single custom specifier needs `%` (`%H`), because one letter alone is a standard format |
 | `MonthDayFormat` | `string?` | `null` | The format of the first day of a month in the month view, such as `MMM d`; unset writes `M/d` or `d/M` in the order of the culture, with the date separator of the culture in place of `/` (`1.12` in de-DE) |
 | `ScheduleDayFormat` | `string` | `MMM, ddd` | The format beside each date of the schedule |
@@ -79,6 +81,7 @@ A small month to pick a date, also without `MusselCalendarView`. Other attribute
 | `Date`, `DateChanged` | `DateOnly` | today | The selected date; works with `@bind-Date` |
 | `Month`, `MonthChanged` | `DateOnly` | the month of `Date` | The shown month (its first day); works with `@bind-Month`. When `Month` is given, a new `Date` does not change the shown month |
 | `FirstDayOfWeek` | `DayOfWeek` | `Sunday` | The first day of the week |
+| `ShowWeekNumbers` | `bool` | `false` | Writes the week number of each row as in the view, in a row header at its left |
 | `Highlight` | `CalendarRange?` | `null` | Days to mark, such as the range of the calendar view |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days as in the view; the label and the color of the date are used |
 | `PreviousText`, `NextText` | `string` | `Previous month`, `Next month` | Labels of the arrow buttons |
@@ -94,9 +97,11 @@ The days are an ARIA grid like the date picker of the WAI-ARIA Authoring Practic
 |---|---|
 | `Id` | Required and unique in `Items`. Items that share an `Id` are still drawn, and events name the first of them |
 | `Title` | Required. The title, and the time of an item in the schedule, are also shown as tooltips |
+| `Location` | A short text such as a place. The time grid writes it under the time of an item tall enough for three lines, with a tooltip, and every item reads it after its time; the other views do not write it |
 | `Start`, `End` | Local times; `End` is not included, so an all-day item of one day ends at 0:00 of the next day |
 | `AllDay` | Shows the item in the all-day lane |
 | `Color` | A CSS color of up to 64 characters; `--mussel-calendar-event` when `null`, empty, longer, with `url(`, or with characters other than ASCII letters and digits, space and `# ( ) , . % - /`. A value of these characters that is not a color makes the background transparent |
+| `Response` | `Accepted` (the default), `NeedsAction`, `Tentative` or `Declined`, such as the answer to an invitation; `Tentative` also suits a hold. `NeedsAction` is drawn as an outline in the color, `Tentative` with diagonal stripes, and `Declined` as a faded outline with a line through its text; the dots of the month view and the schedule become a ring, stripes and a faded ring. Every item reads it last; leave declined items out of `Items` to hide them |
 | `ReadOnly` | The item cannot be moved or resized |
 | `ResourceIds` | `Id`s of the resources whose columns show the item. With `Resources`, `Day`, `Week` and `Days` show only the items with one of them; the other views show every item |
 

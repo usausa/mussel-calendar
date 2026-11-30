@@ -60,6 +60,9 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
     public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
 
     [Parameter]
+    public bool ShowWeekNumbers { get; set; }
+
+    [Parameter]
     public CalendarRange? Highlight { get; set; }
 
     [Parameter]
@@ -307,6 +310,9 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
     }
 
     private bool InMonth(DateOnly day) => (day.Year == month.Year) && (day.Month == month.Month);
+
+    private string? WeekNumberText(int week) =>
+        (DayAt(week * 7) ?? DayAt((week * 7) + 6)) is { } day ? CalendarWeekNumber.Of(day, FirstDayOfWeek).ToString(FormatCulture) : null;
 
     private DateOnly? DayAt(int cell)
     {

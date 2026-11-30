@@ -1,8 +1,12 @@
 <div @ref="element" @attributes="AdditionalAttributes" class="@RootClass" data-slot="@SlotMinutes" data-hour-height="@HourHeight" data-default-minutes="@DefaultMinutes" data-fit-lanes="@FitText" data-read-only="@ViewReadOnlyText" style="@RootStyle">
     @if (View == CalendarViewKind.Month)
     {
-        <div class="mc-month" style="--mc-days: @weeks[0].Days.Count">
+        <div class="@(ShowWeekNumbers ? "mc-month mc-week-numbers" : "mc-month")" style="--mc-days: @weeks[0].Days.Count">
             <div class="mc-month-head">
+                @if (ShowWeekNumbers)
+                {
+                    <div class="mc-week-number-head"></div>
+                }
                 @foreach (var day in weeks[0].Days)
                 {
                     <div class="mc-weekday">@WeekdayName(day)</div>
@@ -11,6 +15,10 @@
             <div class="mc-weeks" style="--mc-weeks: @weeks.Count">
                 @foreach (var week in weeks)
                 {
+                    @if (ShowWeekNumbers)
+                    {
+                        <div class="mc-week-number">@CalendarWeekNumber.Of(week.Days[0], FirstDayOfWeek)</div>
+                    }
                     <div class="mc-week" style="--mc-lanes: @Lanes">
                         @for (var i = 0; i < week.Days.Count; i++)
                         {
@@ -22,7 +30,7 @@
                         }
                         @foreach (var bar in week.Bars)
                         {
-                            <div class="@MonthBarClass(bar)" @key="KeyOf(bar.Item)" data-id="@bar.Item.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-read-only="@ReadOnlyText(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 1, 2)">
+                            <div class="@MonthBarClass(bar)" @key="KeyOf(bar.Item)" data-id="@bar.Item.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-read-only="@ReadOnlyText(bar.Item)" data-response="@ResponseName(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 1, 2)">
                                 @if (IsChip(bar))
                                 {
                                     <span class="mc-dot"></span>
@@ -65,7 +73,7 @@
                         @foreach (var item in group.Items)
                         {
                             var time = ScheduleTimeText(item, day);
-                            <div class="mc-schedule-item" @key="KeyOf(item)" data-id="@item.Id" tabindex="0" role="button" aria-label="@ItemLabel(item)" style="@ColorStyle(item)">
+                            <div class="mc-schedule-item" @key="KeyOf(item)" data-id="@item.Id" data-response="@ResponseName(item)" tabindex="0" role="button" aria-label="@ItemLabel(item)" style="@ColorStyle(item)">
                                 <span class="mc-dot"></span>
                                 <span class="mc-schedule-time" title="@time">@time</span>
                                 <span class="mc-schedule-title" title="@item.Title">@item.Title</span>
@@ -163,7 +171,7 @@
                 }
                 @foreach (var bar in allDayBars)
                 {
-                    <div class="@BarClass(bar)" @key="BarKey(bar)" data-id="@bar.Item.Id" data-resource="@bar.Resource?.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-start="@TimedStart(bar.Item)" data-end="@TimedEnd(bar.Item)" data-read-only="@ReadOnlyText(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 2, 1)">
+                    <div class="@BarClass(bar)" @key="BarKey(bar)" data-id="@bar.Item.Id" data-resource="@bar.Resource?.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-start="@TimedStart(bar.Item)" data-end="@TimedEnd(bar.Item)" data-read-only="@ReadOnlyText(bar.Item)" data-response="@ResponseName(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 2, 1)">
                         <span class="mc-bar-title" title="@bar.Item.Title">@bar.Item.Title</span>
                     </div>
                 }
@@ -193,9 +201,13 @@
                                     continue;
                                 }
 
-                                <div class="@EventClass(segment)" @key="KeyOf(segment.Item)" data-id="@segment.Item.Id" data-resource="@resource?.Id" data-start="@IsoDateTime(segment.Item.Start)" data-end="@IsoDateTime(segment.Item.End)" data-read-only="@ReadOnlyText(segment.Item)" tabindex="0" role="button" aria-label="@ItemLabel(segment.Item)" style="@EventStyle(segment, resource)">
+                                <div class="@EventClass(segment)" @key="KeyOf(segment.Item)" data-id="@segment.Item.Id" data-resource="@resource?.Id" data-start="@IsoDateTime(segment.Item.Start)" data-end="@IsoDateTime(segment.Item.End)" data-read-only="@ReadOnlyText(segment.Item)" data-response="@ResponseName(segment.Item)" tabindex="0" role="button" aria-label="@ItemLabel(segment.Item)" style="@EventStyle(segment, resource)">
                                     <span class="mc-event-title" title="@segment.Item.Title">@segment.Item.Title</span>
                                     <span class="mc-event-time">@TimeText(segment.Item.Start) – @TimeText(segment.Item.End)</span>
+                                    @if (ShowsLocation(segment))
+                                    {
+                                        <span class="mc-event-location" title="@segment.Item.Location">@segment.Item.Location</span>
+                                    }
                                     @if (segment.IsEnd && !segment.Item.ReadOnly && !ReadOnly)
                                     {
                                         <span class="mc-resize"></span>

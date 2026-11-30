@@ -344,6 +344,30 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public void TheMonthWritesTheIsoWeekOfTheMondayOfEachRow()
+    {
+        var cut = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.ShowWeekNumbers, true)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        Assert.Single(cut.FindAll(".mc-month.mc-week-numbers .mc-month-head .mc-week-number-head"));
+        var numbers = cut.FindAll(".mc-weeks > .mc-week-number").Select(static x => x.TextContent).ToList();
+        Assert.Equal(cut.FindAll(".mc-week").Count, numbers.Count);
+        Assert.Equal(["45", "46", "47", "48", "49"], numbers.Take(5));
+
+        cut.Render(static parameters => parameters.Add(static p => p.HiddenDays, [DayOfWeek.Monday]));
+        Assert.Equal(["45", "46", "47", "48", "49"], cut.FindAll(".mc-week-number").Select(static x => x.TextContent).Take(5));
+
+        cut.Render(static parameters => parameters.Add(static p => p.HiddenDays, []).Add(static p => p.Date, new DateOnly(2027, 1, 15)));
+        Assert.Equal(["53", "1", "2"], cut.FindAll(".mc-week-number").Select(static x => x.TextContent).Take(3));
+
+        cut.Render(static parameters => parameters.Add(static p => p.ShowWeekNumbers, false));
+        Assert.Empty(cut.FindAll(".mc-week-numbers, .mc-week-number, .mc-week-number-head"));
+    }
+
+    [Fact]
     public void ShortItemUsesOneLine()
     {
         CalendarItem[] items = [Item("a", 9, 9.25)];
@@ -353,6 +377,131 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.Items, items));
 
         Assert.Single(cut.FindAll(".mc-event.mc-short"));
+    }
+
+    [Fact]
+    public void TheLocationOfATimedItemGoesUnderItsTimeUnlessTheItemIsShort()
+    {
+        var tall = Item("tall", 9, 10);
+        tall.Location = "Room 1";
+        var low = Item("low", 11, 11.25);
+        low.Location = "Room 2";
+        var empty = Item("empty", 15, 16);
+        empty.Location = string.Empty;
+        CalendarItem[] items = [tall, low, Item("none", 13, 14), empty];
+
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items));
+
+        var location = cut.Find(".mc-event[data-id='tall'] .mc-event-location");
+        Assert.Equal("Room 1", location.TextContent);
+        Assert.Equal("Room 1", location.GetAttribute("title"));
+        Assert.Equal("mc-event-time", location.PreviousElementSibling!.ClassName);
+        Assert.Empty(cut.FindAll(".mc-event[data-id='low'] .mc-event-location"));
+        Assert.Empty(cut.FindAll(".mc-event[data-id='none'] .mc-event-location"));
+        Assert.Empty(cut.FindAll(".mc-event[data-id='empty'] .mc-event-location"));
+        Assert.EndsWith(", Room 1", cut.Find(".mc-event[data-id='tall']").GetAttribute("aria-label"), StringComparison.Ordinal);
+        Assert.EndsWith(", Room 2", cut.Find(".mc-event[data-id='low']").GetAttribute("aria-label"), StringComparison.Ordinal);
+        Assert.All(cut.FindAll(".mc-event[data-id='none'], .mc-event[data-id='empty']"), static x => Assert.False(x.GetAttribute("aria-label")!.EndsWith(", ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void TheLocationIsReadButNotWrittenOutsideTheTimeGrid()
+    {
+        var allDay = new CalendarItem { Id = "allDay", Title = "Trip", Location = "Osaka", Start = Thursday.ToDateTime(TimeOnly.MinValue), End = Thursday.AddDays(1).ToDateTime(TimeOnly.MinValue), AllDay = true };
+        var timed = Item("timed", 9, 10);
+        timed.Location = "Room 1";
+        CalendarItem[] items = [allDay, timed];
+
+        var week = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items));
+        var month = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items));
+        var schedule = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items));
+
+        Assert.EndsWith(", Osaka", week.Find(".mc-bar[data-id='allDay']").GetAttribute("aria-label"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Osaka", week.Find(".mc-bar[data-id='allDay']").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Osaka", month.Find(".mc-month").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Room 1", month.Find(".mc-month").TextContent, StringComparison.Ordinal);
+        Assert.All(schedule.FindAll(".mc-schedule-item"), static x => Assert.DoesNotContain("Room 1", x.TextContent, StringComparison.Ordinal));
+        Assert.EndsWith(", Room 1", schedule.Find(".mc-schedule-item[data-id='timed']").GetAttribute("aria-label"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryKindOfItemCarriesItsResponseButAnAcceptedOne()
+    {
+        var declined = Item("declined", 9, 10);
+        declined.Response = CalendarResponse.Declined;
+        var waiting = Item("waiting", 11, 12);
+        waiting.Response = CalendarResponse.NeedsAction;
+        var trip = new CalendarItem { Id = "trip", Title = "Trip", Start = Thursday.ToDateTime(TimeOnly.MinValue), End = Thursday.AddDays(2).ToDateTime(TimeOnly.MinValue), AllDay = true, Response = CalendarResponse.Tentative };
+        var accepted = Item("accepted", 13, 14);
+        CalendarItem[] items = [declined, waiting, trip, accepted];
+
+        var week = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items));
+        var month = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.MonthLanes, 6)
+            .Add(static p => p.Items, items));
+        var schedule = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items));
+
+        Assert.Equal("declined", week.Find(".mc-event[data-id='declined']").GetAttribute("data-response"));
+        Assert.Equal("needs-action", week.Find(".mc-event[data-id='waiting']").GetAttribute("data-response"));
+        Assert.Equal("tentative", week.Find(".mc-allday .mc-bar[data-id='trip']").GetAttribute("data-response"));
+        Assert.Null(week.Find(".mc-event[data-id='accepted']").GetAttribute("data-response"));
+        Assert.Equal("declined", month.Find(".mc-bar.mc-chip[data-id='declined']").GetAttribute("data-response"));
+        Assert.Equal("tentative", month.Find(".mc-bar[data-id='trip']").GetAttribute("data-response"));
+        Assert.Null(month.Find(".mc-bar[data-id='accepted']").GetAttribute("data-response"));
+        Assert.Equal("needs-action", schedule.Find(".mc-schedule-item[data-id='waiting']").GetAttribute("data-response"));
+        Assert.All(schedule.FindAll(".mc-schedule-item[data-id='trip']"), static x => Assert.Equal("tentative", x.GetAttribute("data-response")));
+        Assert.Null(schedule.Find(".mc-schedule-item[data-id='accepted']").GetAttribute("data-response"));
+    }
+
+    [Fact]
+    public void TheResponseIsReadLastAndAnAcceptedOneIsNotRead()
+    {
+        var waiting = Item("waiting", 9, 10);
+        waiting.Response = CalendarResponse.NeedsAction;
+        waiting.Location = "Room 1";
+        var maybe = Item("maybe", 11, 12);
+        maybe.Response = CalendarResponse.Tentative;
+        var declined = Item("declined", 13, 14);
+        declined.Response = CalendarResponse.Declined;
+        var accepted = Item("accepted", 15, 16);
+        CalendarItem[] items = [waiting, maybe, declined, accepted];
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        string LabelOf(string id) => cut.Find($".mc-event[data-id='{id}']").GetAttribute("aria-label") ?? string.Empty;
+
+        Assert.EndsWith(", Room 1, Not responded", LabelOf("waiting"), StringComparison.Ordinal);
+        Assert.EndsWith("12:00, Maybe", LabelOf("maybe"), StringComparison.Ordinal);
+        Assert.EndsWith("14:00, Declined", LabelOf("declined"), StringComparison.Ordinal);
+        Assert.EndsWith("16:00", LabelOf("accepted"), StringComparison.Ordinal);
+
+        cut.Render(static parameters => parameters
+            .Add(static p => p.NeedsActionText, "Awaiting")
+            .Add(static p => p.TentativeText, "Perhaps")
+            .Add(static p => p.DeclinedText, string.Empty));
+
+        Assert.EndsWith(", Room 1, Awaiting", LabelOf("waiting"), StringComparison.Ordinal);
+        Assert.EndsWith("12:00, Perhaps", LabelOf("maybe"), StringComparison.Ordinal);
+        Assert.EndsWith("14:00", LabelOf("declined"), StringComparison.Ordinal);
     }
 
     [Fact]

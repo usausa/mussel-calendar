@@ -11,6 +11,10 @@
     <table class="mm-grid" role="grid" aria-labelledby="@titleId">
         <thead>
             <tr>
+                @if (ShowWeekNumbers)
+                {
+                    <td class="mm-week-head"></td>
+                }
                 @for (var i = 0; i < 7; i++)
                 {
                     var weekday = (DayOfWeek)(((int)FirstDayOfWeek + i) % 7);
@@ -22,6 +26,10 @@
             @for (var week = 0; week < 6; week++)
             {
                 <tr>
+                    @if (ShowWeekNumbers)
+                    {
+                        <th scope="row" class="mm-week-number">@WeekNumberText(week)</th>
+                    }
                     @for (var i = 0; i < 7; i++)
                     {
                         if (DayAt((week * 7) + i) is { } day)

@@ -159,12 +159,14 @@
 }
 
 .mussel-calendar .mc-bar.mc-continues-left {
+    --mc-edge-left: 0px;
     margin-left: 0;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
 }
 
 .mussel-calendar .mc-bar.mc-continues-right {
+    --mc-edge-right: 0px;
     margin-right: 0;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
@@ -292,6 +294,14 @@
     white-space: nowrap;
 }
 
+.mussel-calendar .mc-event-location {
+    display: block;
+    overflow: hidden;
+    opacity: 0.9;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
 .mussel-calendar .mc-event.mc-short {
     padding-top: 0;
     padding-bottom: 0;
@@ -307,6 +317,53 @@
 
 .mussel-calendar .mc-event.mc-short .mc-event-time {
     margin-left: 4px;
+}
+
+.mussel-calendar [data-response] {
+    --mc-edge: var(--mc-color, var(--mussel-calendar-event));
+}
+
+.mussel-calendar [data-response='declined'] {
+    --mc-edge: color-mix(in srgb, var(--mc-color, var(--mussel-calendar-event)) 50%, var(--mussel-calendar-background));
+    text-decoration: line-through;
+}
+
+.mussel-calendar .mc-event[data-response],
+.mussel-calendar .mc-bar[data-response]:not(.mc-chip) {
+    background-color: var(--mussel-calendar-background);
+    box-shadow: inset 0 1px var(--mc-edge), inset 0 -1px var(--mc-edge), inset var(--mc-edge-left, 1px) 0 var(--mc-edge), inset var(--mc-edge-right, -1px) 0 var(--mc-edge);
+    color: color-mix(in oklab, var(--mc-edge) 35%, var(--mussel-calendar-text));
+}
+
+@supports (color: oklch(from red l calc(c / 0.35) h)) {
+    .mussel-calendar .mc-event[data-response],
+    .mussel-calendar .mc-bar[data-response]:not(.mc-chip) {
+        color: oklch(from color-mix(in oklab, var(--mc-edge) 35%, var(--mussel-calendar-text)) l calc(c / 0.35) h);
+    }
+}
+
+.mussel-calendar .mc-event[data-response='tentative'],
+.mussel-calendar .mc-bar[data-response='tentative']:not(.mc-chip) {
+    background-color: color-mix(in srgb, var(--mc-edge) 20%, var(--mussel-calendar-background));
+    background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--mc-edge) 35%, transparent) 0 2px, transparent 2px 7px);
+    color: var(--mussel-calendar-text);
+}
+
+.mussel-calendar .mc-event[data-response='declined'],
+.mussel-calendar .mc-bar[data-response='declined']:not(.mc-chip),
+.mussel-calendar .mc-bar.mc-chip[data-response='declined'],
+.mussel-calendar .mc-schedule-item[data-response='declined'] {
+    color: var(--mussel-calendar-muted);
+}
+
+.mussel-calendar [data-response='needs-action'] .mc-dot,
+.mussel-calendar [data-response='declined'] .mc-dot {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--mc-edge);
+}
+
+.mussel-calendar [data-response='tentative'] .mc-dot {
+    background-image: repeating-linear-gradient(-45deg, transparent 0 1.5px, var(--mussel-calendar-background) 1.5px 3px);
 }
 
 .mussel-calendar .mc-event:focus-visible,
@@ -369,6 +426,22 @@
     grid-template-rows: repeat(var(--mc-weeks), minmax(0, 1fr));
     flex: 1 1 auto;
     min-height: 0;
+}
+
+.mussel-calendar .mc-week-numbers .mc-month-head {
+    grid-template-columns: 28px repeat(var(--mc-days), minmax(0, 1fr));
+}
+
+.mussel-calendar .mc-week-numbers .mc-weeks {
+    grid-template-columns: 28px minmax(0, 1fr);
+}
+
+.mussel-calendar .mc-week-number {
+    padding-top: 10px;
+    border-bottom: 1px solid var(--mussel-calendar-line);
+    color: var(--mussel-calendar-muted);
+    font-size: 11px;
+    text-align: center;
 }
 
 .mussel-calendar .mc-week {
@@ -610,7 +683,7 @@
     font-family: var(--mussel-font-family, inherit);
     font-size: 12px;
     pointer-events: none;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--mc-preview-edge, 0 0 transparent), 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
 .mc-preview.mc-preview-range {
@@ -689,6 +762,14 @@
     font-weight: 400;
     line-height: 24px;
     text-align: center;
+}
+
+.mussel-mini-month .mm-week-number {
+    padding: 0 6px 0 0;
+    color: var(--mussel-muted-text, #70757a);
+    font-size: 10px;
+    font-weight: 400;
+    text-align: right;
 }
 
 .mussel-mini-month .mm-day {
