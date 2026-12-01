@@ -258,6 +258,19 @@
     background-size: 100% var(--mussel-calendar-hour-height);
 }
 
+.mussel-calendar .mc-column.mc-work {
+    background-image:
+        linear-gradient(to bottom, var(--mussel-calendar-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--mussel-calendar-off) var(--mc-work-start), transparent var(--mc-work-start) var(--mc-work-end), var(--mussel-calendar-off) var(--mc-work-end));
+    background-size: 100% var(--mussel-calendar-hour-height), 100% 100%;
+}
+
+.mussel-calendar .mc-column.mc-work-night {
+    background-image:
+        linear-gradient(to bottom, var(--mussel-calendar-line) 1px, transparent 1px),
+        linear-gradient(to bottom, transparent var(--mc-work-end), var(--mussel-calendar-off) var(--mc-work-end) var(--mc-work-start), transparent var(--mc-work-start));
+}
+
 .mussel-calendar .mc-event {
     position: absolute;
     z-index: 1;
@@ -370,6 +383,7 @@
 .mussel-calendar .mc-bar:focus-visible,
 .mussel-calendar .mc-date:focus-visible,
 .mussel-calendar .mc-more:focus-visible,
+.mussel-calendar button.mc-year-title:focus-visible,
 .mussel-calendar .mc-year-day:focus-visible > span {
     outline: 2px solid var(--mussel-calendar-today);
     outline-offset: 1px;
@@ -605,6 +619,21 @@
     padding: 0 4px;
     font-size: 14px;
     font-weight: 500;
+}
+
+.mussel-calendar button.mc-year-title {
+    display: block;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--mussel-calendar-text);
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.mussel-calendar button.mc-year-title:hover {
+    background-color: var(--mussel-calendar-hover);
 }
 
 .mussel-calendar .mc-year-grid {

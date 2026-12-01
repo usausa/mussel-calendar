@@ -15,6 +15,8 @@ public sealed partial class CalendarPage
 
     private static readonly CalendarDayMark DayOff = new() { Off = true };
 
+    private static readonly CalendarDayMark WorkDay = new() { WorkStart = new TimeOnly(9, 0), WorkEnd = new TimeOnly(18, 0) };
+
     private static readonly DayOfWeek[] Weekend = [DayOfWeek.Saturday, DayOfWeek.Sunday];
 
     private readonly IReadOnlyList<SampleCalendar> calendars = SampleData.CreateCalendars();
@@ -40,6 +42,8 @@ public sealed partial class CalendarPage
     private bool secondary;
 
     private bool readOnly;
+
+    private bool workHours;
 
     private CalendarSelectEventArgs? draft;
 
@@ -136,7 +140,12 @@ public sealed partial class CalendarPage
             return Holiday;
         }
 
-        return day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? DayOff : null;
+        if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+        {
+            return DayOff;
+        }
+
+        return workHours ? WorkDay : null;
     }
 
     private void GoToday() => date = DateOnly.FromDateTime(DateTime.Today);
@@ -159,10 +168,18 @@ public sealed partial class CalendarPage
 
     private void OnReadOnlyChanged(ChangeEventArgs e) => readOnly = (string?)e.Value == "1";
 
+    private void OnWorkHoursChanged(ChangeEventArgs e) => workHours = (string?)e.Value == "1";
+
     private void OnDayClicked(DateOnly day)
     {
         view = CalendarViewKind.Day;
         date = day;
+    }
+
+    private void OnMonthClicked(DateOnly first)
+    {
+        view = CalendarViewKind.Month;
+        date = first;
     }
 
     private void CreateNow()

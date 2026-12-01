@@ -37,6 +37,10 @@
             <option value="0">編集できる</option>
             <option value="1">表示だけ</option>
         </select>
+        <select class="app-select" aria-label="勤務時間" value="@(workHours ? "1" : "0")" @onchange="OnWorkHoursChanged">
+            <option value="0">勤務時間なし</option>
+            <option value="1">9 時から 18 時</option>
+        </select>
         <MudToggleGroup T="CalendarViewKind" @bind-Value="view" Size="Size.Small" Outlined="true">
             <MudToggleItem Value="CalendarViewKind.Day" Text="日" />
             <MudToggleItem Value="CalendarViewKind.Week" Text="週" />
@@ -86,7 +90,8 @@
                             ItemClicked="OnItemClicked"
                             ItemChanged="OnItemChanged"
                             MoreClicked="OnMoreClicked"
-                            DayClicked="OnDayClicked" />
+                            DayClicked="OnDayClicked"
+                            MonthClicked="OnMonthClicked" />
     </div>
 </div>
 

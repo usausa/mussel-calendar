@@ -30,6 +30,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `HourFormat`, `TimeFormat` | `string` | `H:mm` | Formats of the hour labels and of the times of items, such as `h tt` and `h:mm tt`. A single custom specifier needs `%` (`%H`), because one letter alone is a standard format |
 | `MonthDayFormat` | `string?` | `null` | The format of the first day of a month in the month view, such as `MMM d`; unset writes `M/d` or `d/M` in the order of the culture, with the date separator of the culture in place of `/` (`1.12` in de-DE) |
 | `ScheduleDayFormat` | `string` | `MMM, ddd` | The format beside each date of the schedule |
+| `WeekdayFormat` | `string` | `ddd` | The format of the weekday above each date of the time grid, such as `dddd` or `(ddd)`; the head of the month view keeps the abbreviated names. A single custom specifier needs `%` |
 | `SecondaryOffset` | `TimeSpan?` | `null` | The difference of a second time zone from the shown hours, such as `-9:00` for UTC beside Japan time; adds its hour labels, none when `null` |
 | `TimeZoneText`, `SecondaryTimeZoneText` | `string?` | `null` | Labels above the two columns of hour labels, shown with `SecondaryOffset` |
 | `Culture` | `CultureInfo?` | `null` | Weekday names and labels; the current culture when `null`. Dates are written with the Gregorian calendar, also for cultures whose default calendar is another one |
@@ -47,6 +48,7 @@ The view does not convert time zones: give `SecondaryOffset` for the shown range
 | `ItemChanged` | `CalendarItemChangeEventArgs` | A move or a resize, with `Item` and the new `Start`, `End`, `AllDay` and `ResourceIds`; a move in the time grid, or of a timed item from the all-day lane to it, keeps the length and a resize keeps `Start`, to the tick |
 | `MoreClicked` | `CalendarMoreEventArgs` | The hidden items of a month cell, with `Day`, every item of the day in `Items`, and `Anchor` |
 | `DayClicked` | `DateOnly` | The date of a day header, a month cell, a schedule day or a day of the year view |
+| `MonthClicked` | `DateOnly` | The first day of a month whose title was clicked in the year view; the titles are buttons only while this is set |
 
 `ItemChanged` does not change the item. Set the new values on the item to accept them; otherwise the item stays where it was.  
 `ResourceId` is the resource of the column, and `null` without `Resources`. A range selected in a column stays in the columns of its resource. A move to a column of another resource gives `ResourceIds` with the resource of the column it left replaced by the new one; when the item already has the new one, or without `Resources`, `ResourceIds` stays as it is.  
@@ -67,7 +69,7 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 On touch, a long press is 400 ms, and one released without moving acts as a tap.  
 While a move or a change of the end waits for its answer, the calendar takes no other drag or key move; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
 The schedule and the year views do not select or move: items of the schedule open by a click, a tap, Enter or Space, and a day of the year view raises `DayClicked`.  
-Each month of the year view is an ARIA grid named by its title. Tab stops at one day of the year; arrow keys move by a day (Left or Right) or a week (Up or Down), Home and End to the first and last day of the week, Page Up and Page Down by a month within the year, and Enter or Space raises `DayClicked`. The date of today has `aria-current="date"` in every view.  
+Each month of the year view is an ARIA grid named by its title. Tab stops at one day of the year; arrow keys move by a day (Left or Right) or a week (Up or Down), Home and End to the first and last day of the week, Page Up and Page Down by a month within the year, and Enter or Space raises `DayClicked`. With `MonthClicked`, Tab also stops at each month title, and Enter or Space on it raises `MonthClicked`. The date of today has `aria-current="date"` in every view.  
 
 A timed item dropped on the all-day lane becomes an all-day item of that day, and an all-day item dropped on the time grid gets `DefaultMinutes`; a timed item of 24 hours or more dropped from the all-day lane on the time grid keeps its length.  
 A drag near the top or bottom of the time grid scrolls it; on touch, only after the finger moves. On touch, moving before the long press scrolls the page.  
@@ -126,6 +128,7 @@ Each day gets one column per resource in the order of `Resources`, under the hea
 | `Label` | The name of the day, such as a holiday; the tooltip of its date, which screen readers read after the date |
 | `Off` | A day off; its month cell, unless outside the month, its column of the time grid and its cell of the all-day lane get `--mussel-calendar-off` |
 | `Color` | A CSS color of its date, with the limits of `Color` of `CalendarItem`; the usual color when `null` or outside the limits |
+| `WorkStart`, `WorkEnd` | Working hours; the rest of its column in the time grid gets `--mussel-calendar-off` under the hour lines. A `WorkStart` later than `WorkEnd` is a shift past midnight, and the time from `WorkEnd` to `WorkStart` is shaded. Nothing more is shaded when one is missing, when they are equal, or on a day off |
 
 The dates of today, of the selected day of `MusselMiniMonth` and of days outside the month keep their look; days outside the month still get `Label`. The views do not write `Label` as text; show the names of holidays as items, such as read-only all-day items.  
 
@@ -163,7 +166,7 @@ These are for the calendar only. Set them on `.mussel-calendar` or on a `class` 
 | `--mussel-calendar-line` | Grid lines |
 | `--mussel-calendar-text`, `--mussel-calendar-muted` | Text and labels |
 | `--mussel-calendar-background`, `--mussel-calendar-outside` | The background, and days outside the month |
-| `--mussel-calendar-off` | Days off of `DayMark` |
+| `--mussel-calendar-off` | Days off and the time outside working hours of `DayMark` |
 | `--mussel-calendar-today`, `--mussel-calendar-today-text` | The date of today, the focus ring and the marks of the year view |
 | `--mussel-calendar-now` | The current time line |
 | `--mussel-calendar-event` | Items without `Color` |

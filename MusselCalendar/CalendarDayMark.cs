@@ -7,4 +7,8 @@ public sealed class CalendarDayMark
     public bool Off { get; init; }
 
     public string? Color { get; init; }
+
+    public TimeOnly? WorkStart { get; init; }
+
+    public TimeOnly? WorkEnd { get; init; }
 }

@@ -156,6 +156,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     public string ScheduleDayFormat { get; set; } = "MMM, ddd";
 
     [Parameter]
+    public string WeekdayFormat { get; set; } = "ddd";
+
+    [Parameter]
     public TimeSpan? SecondaryOffset { get; set; }
 
     [Parameter]
@@ -184,6 +187,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     [Parameter]
     public EventCallback<DateOnly> DayClicked { get; set; }
+
+    [Parameter]
+    public EventCallback<DateOnly> MonthClicked { get; set; }
 
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
@@ -612,6 +618,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string WeekdayName(DateOnly day) => FormatCulture.DateTimeFormat.GetAbbreviatedDayName(day.DayOfWeek);
 
+    private string WeekdayText(DateOnly day) => day.ToString(WeekdayFormat, FormatCulture);
+
     private string DayLabel(DateOnly day) => day.ToString("D", FormatCulture);
 
     private string HourText(int hour) => new DateTime(2000, 1, 1, hour, 0, 0, DateTimeKind.Unspecified).ToString(HourFormat, FormatCulture);
@@ -715,7 +723,20 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string AllDayCellClass(DateOnly day) => OffClass("mc-cell mc-allday-cell", DayMark?.Invoke(day));
 
-    private string ColumnClass(DateOnly day) => OffClass("mc-column", DayMark?.Invoke(day));
+    private static string ColumnClass(CalendarDayMark? mark) => mark switch
+    {
+        { Off: true } => "mc-column mc-off",
+        { WorkStart: { } start, WorkEnd: { } end } when start < end => "mc-column mc-work",
+        { WorkStart: { } start, WorkEnd: { } end } when start > end => "mc-column mc-work mc-work-night",
+        _ => "mc-column"
+    };
+
+    private static string? WorkStyle(CalendarDayMark? mark) =>
+        (mark is { Off: false, WorkStart: { } start, WorkEnd: { } end }) && (start != end)
+            ? $"--mc-work-start: {DayPercent(start)}%; --mc-work-end: {DayPercent(end)}%"
+            : null;
+
+    private static string DayPercent(TimeOnly time) => (time.ToTimeSpan().TotalMinutes * 100 / CalendarLayout.MinutesPerDay).ToString("0.###", CultureInfo.InvariantCulture);
 
     private static string OffClass(string css, CalendarDayMark? mark) => mark is { Off: true } ? css + " mc-off" : css;
 

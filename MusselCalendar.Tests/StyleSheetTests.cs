@@ -46,6 +46,34 @@ public sealed partial class StyleSheetTests
         Assert.Contains(selectors, static x => x.Contains(":where(.mussel-calendar.mussel-dark)", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void AMonthTitleButtonOfTheYearKeepsTheLookOfTheTitleAndShowsItsFocus()
+    {
+        var css = File.ReadAllText(Path.Combine(TestPaths.Root, "MusselCalendar", "wwwroot", "MusselCalendar.css"));
+        var rules = Rule().Matches(css).ToList();
+
+        var button = rules.Single(static x => x.Groups["selector"].Value.Trim() == ".mussel-calendar button.mc-year-title").Groups["body"].Value;
+        Assert.Contains("display: block;", button, StringComparison.Ordinal);
+        Assert.Contains("text-align: start;", button, StringComparison.Ordinal);
+        Assert.Contains("font-family: inherit;", button, StringComparison.Ordinal);
+        Assert.DoesNotContain("font:", button, StringComparison.Ordinal);
+        Assert.Contains(rules, static x => TopLevelComma().Split(x.Groups["selector"].Value).Select(static y => y.Trim()).Contains(".mussel-calendar button.mc-year-title:focus-visible") && x.Groups["body"].Value.Contains("outline: 2px solid", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void WorkingHoursShadeTheRestWithTheColorOfDaysOffUnderTheHourLines()
+    {
+        var css = File.ReadAllText(Path.Combine(TestPaths.Root, "MusselCalendar", "wwwroot", "MusselCalendar.css"));
+        var rules = Rule().Matches(css).ToDictionary(static x => x.Groups["selector"].Value.Trim(), static x => Spaces().Replace(x.Groups["body"].Value, " "), StringComparer.Ordinal);
+
+        const string lines = "linear-gradient(to bottom, var(--mussel-calendar-line) 1px, transparent 1px),";
+        Assert.Contains(lines, rules[".mussel-calendar .mc-column.mc-work"], StringComparison.Ordinal);
+        Assert.Contains("linear-gradient(to bottom, var(--mussel-calendar-off) var(--mc-work-start), transparent var(--mc-work-start) var(--mc-work-end), var(--mussel-calendar-off) var(--mc-work-end));", rules[".mussel-calendar .mc-column.mc-work"], StringComparison.Ordinal);
+        Assert.Contains("background-size: 100% var(--mussel-calendar-hour-height), 100% 100%;", rules[".mussel-calendar .mc-column.mc-work"], StringComparison.Ordinal);
+        Assert.Contains(lines, rules[".mussel-calendar .mc-column.mc-work-night"], StringComparison.Ordinal);
+        Assert.Contains("linear-gradient(to bottom, transparent var(--mc-work-end), var(--mussel-calendar-off) var(--mc-work-end) var(--mc-work-start), transparent var(--mc-work-start));", rules[".mussel-calendar .mc-column.mc-work-night"], StringComparison.Ordinal);
+    }
+
     [GeneratedRegex(@"(?<selector>[^{}]+)\{(?<body>[^{}]*)\}")]
     private static partial Regex Rule();
 
@@ -54,6 +82,9 @@ public sealed partial class StyleSheetTests
 
     [GeneratedRegex(@",(?![^(]*\))")]
     private static partial Regex TopLevelComma();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     [GeneratedRegex(@"^(?::where\([^()]*\)\s*)+$")]
     private static partial Regex WhereOnly();

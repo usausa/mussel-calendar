@@ -373,6 +373,35 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task AMonthTitleOfTheYearOpensTheMonthWithEnter()
+    {
+        var sample = await OpenAsync("server");
+        await sample.ShowAsync("年");
+        var title = sample.Calendar.Locator(".mc-year-title").Nth(2);
+        await Expect(title).ToHaveTextAsync("3月");
+
+        await title.FocusAsync();
+        await sample.Page.Keyboard.PressAsync("Enter");
+
+        await Expect(sample.Calendar.Locator(".mc-year")).ToHaveCountAsync(0);
+        await Expect(sample.Calendar.Locator(".mc-month .mc-cell[data-date$='-03-15']")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task WorkingHoursOfTheExampleShadeTheWeekdays()
+    {
+        var sample = await OpenAsync("server");
+        await sample.ShowAsync("週");
+        var work = sample.Calendar.Locator(".mc-column.mc-work");
+        await Expect(work).ToHaveCountAsync(0);
+
+        await sample.Page.Locator("select[aria-label='勤務時間']").SelectOptionAsync("1");
+
+        await Expect(work).Not.ToHaveCountAsync(0);
+        await Expect(work.First).ToHaveCSSAsync("background-image", new Regex(@"37\.5%.*75%"));
+    }
+
+    [Fact]
     public async Task KeysWhoseCallsFailLeaveNoUnhandledRejections()
     {
         var sample = await OpenAsync("server");

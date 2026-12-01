@@ -36,6 +36,27 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public void TheWeekdayFormatWritesTheHeadsOfTheTimeGridButNotOfTheMonth()
+    {
+        var cut = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.FirstDayOfWeek, DayOfWeek.Monday)
+            .Add(static p => p.HiddenDays, [DayOfWeek.Saturday, DayOfWeek.Sunday])
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        Assert.Equal(["Mon", "Tue", "Wed", "Thu", "Fri"], cut.FindAll(".mc-day-head .mc-weekday").Select(static x => x.TextContent));
+
+        cut.Render(static parameters => parameters.Add(static p => p.WeekdayFormat, "dddd"));
+        Assert.Equal(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], cut.FindAll(".mc-day-head .mc-weekday").Select(static x => x.TextContent));
+
+        cut.Render(static parameters => parameters.Add(static p => p.WeekdayFormat, "(ddd)").Add(static p => p.Culture, CultureInfo.GetCultureInfo("ja-JP")));
+        Assert.Equal(["(月)", "(火)", "(水)", "(木)", "(金)"], cut.FindAll(".mc-day-head .mc-weekday").Select(static x => x.TextContent));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Month));
+        Assert.Equal(["月", "火", "水", "木", "金"], cut.FindAll(".mc-month-head .mc-weekday").Select(static x => x.TextContent));
+    }
+
+    [Fact]
     public void HiddenDaysLeaveTheWeekAndTheMonthButNotTheOtherViews()
     {
         var cut = Render<MusselCalendarView>(static parameters => parameters
@@ -952,6 +973,54 @@ public sealed class MusselCalendarViewTests : BunitContext
 
         Assert.Equal("1 AM", cut.FindAll(".mc-time:not(.mc-secondary)")[0].TextContent);
         Assert.Equal("6:30 AM", cut.FindAll(".mc-time.mc-secondary")[0].TextContent);
+    }
+
+    [Fact]
+    public void MonthTitlesOfTheYearBecomeButtonsOnlyWithMonthClicked()
+    {
+        var plain = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Year)
+            .Add(static p => p.Date, Thursday));
+        var clicked = new List<DateOnly>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Year)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.MonthClicked, clicked.Add));
+
+        Assert.All(plain.FindAll(".mc-year-title"), static x => Assert.Equal("DIV", x.TagName));
+        var titles = cut.FindAll(".mc-year-title");
+        Assert.Equal(12, titles.Count);
+        Assert.All(titles, static x => Assert.Equal(("BUTTON", "button", null), (x.TagName, x.GetAttribute("type"), x.GetAttribute("tabindex"))));
+        Assert.Equal(titles[2].Id, cut.FindAll(".mc-year-grid")[2].GetAttribute("aria-labelledby"));
+
+        titles[2].Click();
+        Assert.Equal([new DateOnly(2026, 3, 1)], clicked);
+    }
+
+    [Fact]
+    public void WorkingHoursShadeTheTimeOutsideThemInTheColumns()
+    {
+        var marks = new Dictionary<DateOnly, CalendarDayMark>
+        {
+            [new DateOnly(2026, 11, 9)] = new() { WorkStart = new TimeOnly(9, 0), WorkEnd = new TimeOnly(18, 0) },
+            [new DateOnly(2026, 11, 10)] = new() { WorkStart = new TimeOnly(22, 0), WorkEnd = new TimeOnly(6, 0) },
+            [new DateOnly(2026, 11, 11)] = new() { WorkStart = new TimeOnly(9, 0), WorkEnd = new TimeOnly(9, 0) },
+            [new DateOnly(2026, 11, 12)] = new() { WorkStart = new TimeOnly(9, 0) },
+            [new DateOnly(2026, 11, 13)] = new() { Off = true, WorkStart = new TimeOnly(9, 0), WorkEnd = new TimeOnly(18, 0) }
+        };
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.FirstDayOfWeek, DayOfWeek.Monday)
+            .Add(p => p.DayMark, marks.GetValueOrDefault)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        var columns = cut.FindAll(".mc-column");
+        Assert.Equal(("mc-column mc-work", "--mc-work-start: 37.5%; --mc-work-end: 75%"), (columns[0].ClassName, columns[0].GetAttribute("style")));
+        Assert.Equal(("mc-column mc-work mc-work-night", "--mc-work-start: 91.667%; --mc-work-end: 25%"), (columns[1].ClassName, columns[1].GetAttribute("style")));
+        Assert.Equal(("mc-column", null), (columns[2].ClassName, columns[2].GetAttribute("style")));
+        Assert.Equal(("mc-column", null), (columns[3].ClassName, columns[3].GetAttribute("style")));
+        Assert.Equal(("mc-column mc-off", null), (columns[4].ClassName, columns[4].GetAttribute("style")));
+        Assert.Equal(("mc-column", null), (columns[5].ClassName, columns[5].GetAttribute("style")));
     }
 
     [Fact]

@@ -94,7 +94,14 @@
                 var days = DateTime.DaysInMonth(first.Year, first.Month);
                 var titleId = $"{idPrefix}-{i}";
                 <div class="mc-year-month">
-                    <div class="mc-year-title" id="@titleId">@MonthName(first)</div>
+                    @if (MonthClicked.HasDelegate)
+                    {
+                        <button type="button" class="mc-year-title" id="@titleId" @onclick="() => MonthClicked.InvokeAsync(first)">@MonthName(first)</button>
+                    }
+                    else
+                    {
+                        <div class="mc-year-title" id="@titleId">@MonthName(first)</div>
+                    }
                     <table class="mc-year-grid" role="grid" aria-labelledby="@titleId">
                         <thead>
                             <tr>
@@ -150,7 +157,7 @@
                     var day = shownDays[i];
                     var mark = DayMark?.Invoke(day);
                     <div class="@DayHeadClass(day)" style="@DayHeadStyle(i)">
-                        <span class="mc-weekday">@WeekdayName(day)</span>
+                        <span class="mc-weekday">@WeekdayText(day)</span>
                         <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@DateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@day.Day</button>
                     </div>
                 }
@@ -193,7 +200,8 @@
                         var index = i;
                         var day = columns[i].Day;
                         var resource = columns[i].Resource;
-                        <div class="@ColumnClass(day)" data-date="@IsoDate(day)" data-resource="@resource?.Id">
+                        var mark = DayMark?.Invoke(day);
+                        <div class="@ColumnClass(mark)" style="@WorkStyle(mark)" data-date="@IsoDate(day)" data-resource="@resource?.Id">
                             @foreach (var segment in timed)
                             {
                                 if (segment.Day != index)
