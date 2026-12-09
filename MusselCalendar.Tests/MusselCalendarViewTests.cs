@@ -1454,6 +1454,91 @@ public sealed class MusselCalendarViewTests : BunitContext
         Assert.Null(new CalendarItemEventArgs(item, default).ResourceId);
     }
 
+    [Fact]
+    public async Task ADropOnTheTimeGridKeepsTheLengthOfTheSourceToTheTick()
+    {
+        var drops = new List<CalendarDropEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.DefaultMinutes, 45)
+            .Add(static p => p.Dropped, drops.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+        var length = TimeSpan.FromMinutes(90) + TimeSpan.FromTicks(7);
+
+        await cut.InvokeAsync(() => bridge.OnDropAsync("task-1", length.Ticks.ToString(CultureInfo.InvariantCulture), "2026-11-12T09:00:00", false, 1, 2, 3, 4, null));
+        await cut.InvokeAsync(() => bridge.OnDropAsync("task-2", null, "2026-11-12T09:00:00", false, 0, 0, 0, 0, null));
+        await cut.InvokeAsync(() => bridge.OnDropAsync(null, "1e9", "2026-11-12T23:30:00", false, 0, 0, 0, 0, null));
+
+        Assert.Equal(["task-1", "task-2", null], drops.Select(static x => x.Value));
+        Assert.Equal(new DateTime(2026, 11, 12, 9, 0, 0) + length, drops[0].End);
+        Assert.Equal((new DateTime(2026, 11, 12, 9, 0, 0), false), (drops[0].Start, drops[0].AllDay));
+        Assert.Equal(new CalendarAnchor(1, 2, 3, 4), drops[0].Anchor);
+        Assert.Equal(new DateTime(2026, 11, 12, 9, 45, 0), drops[1].End);
+        Assert.Equal(new DateTime(2026, 11, 13, 0, 15, 0), drops[2].End);
+    }
+
+    [Fact]
+    public async Task ADropOnDaysRoundsTheLengthUpToWholeDays()
+    {
+        var drops = new List<CalendarDropEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Dropped, drops.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        foreach (var hours in new[] { 0.5, 24, 24.001, 36, 48 })
+        {
+            var ticks = TimeSpan.FromHours(hours).Ticks.ToString(CultureInfo.InvariantCulture);
+            await cut.InvokeAsync(() => bridge.OnDropAsync("task", ticks, "2026-11-12T00:00:00", true, 0, 0, 0, 0, null));
+        }
+
+        await cut.InvokeAsync(() => bridge.OnDropAsync("task", null, "2026-11-12T00:00:00", true, 0, 0, 0, 0, null));
+
+        Assert.All(drops, static x => Assert.Equal((new DateTime(2026, 11, 12), true), (x.Start, x.AllDay)));
+        double[] days = [1, 1, 2, 2, 2, 1];
+        Assert.Equal(days, drops.Select(static x => (x.End - x.Start).TotalDays));
+    }
+
+    [Fact]
+    public async Task OnlyAViewWithDroppedThatIsNotReadOnlyTakesADrop()
+    {
+        var drops = new List<CalendarDropEventArgs>();
+        var cut = Render<MusselCalendarView>(static parameters => parameters.Add(static p => p.Date, Thursday));
+        var root = cut.Find("div");
+        Assert.Equal("false", root.GetAttribute("data-drop"));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnDropAsync("task", null, "2026-11-12T09:00:00", false, 0, 0, 0, 0, null));
+
+        cut.Render(parameters => parameters.Add(static p => p.Dropped, drops.Add).Add(static p => p.ReadOnly, true));
+        Assert.Equal("true", root.GetAttribute("data-drop"));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnDropAsync("task", null, "2026-11-12T09:00:00", false, 0, 0, 0, 0, null));
+        Assert.Empty(drops);
+
+        cut.Render(static parameters => parameters.Add(static p => p.ReadOnly, false));
+        await cut.InvokeAsync(() => new CalendarScriptBridge(cut.Instance).OnDropAsync("task", null, "2026-11-12T09:00:00", false, 0, 0, 0, 0, null));
+        Assert.Single(drops);
+    }
+
+    [Fact]
+    public async Task ADropNamesOnlyAKnownResourceAndEndsWithinTheCalendar()
+    {
+        var drops = new List<CalendarDropEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Resources, [new CalendarResource { Id = "r1", Title = "One" }])
+            .Add(static p => p.Dropped, drops.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        await cut.InvokeAsync(() => bridge.OnDropAsync("a", null, "2026-11-12T09:00:00", false, 0, 0, 0, 0, "r1"));
+        await cut.InvokeAsync(() => bridge.OnDropAsync("b", null, "2026-11-12T09:00:00", false, 0, 0, 0, 0, "r9"));
+        await cut.InvokeAsync(() => bridge.OnDropAsync("c", TimeSpan.FromHours(2).Ticks.ToString(CultureInfo.InvariantCulture), "9999-12-31T23:00:00", false, 0, 0, 0, 0, null));
+        await cut.InvokeAsync(() => bridge.OnDropAsync("d", null, "9999-12-31T00:00:00", true, 0, 0, 0, 0, null));
+        await cut.InvokeAsync(() => bridge.OnDropAsync("e", null, "2026-11-12 09:00", false, 0, 0, 0, 0, null));
+
+        Assert.Equal(["a", "b"], drops.Select(static x => x.Value));
+        Assert.Equal(["r1", null], drops.Select(static x => x.ResourceId));
+    }
+
     private static CalendarItem Item(string id, double startHour, double endHour)
     {
         var start = Thursday.ToDateTime(TimeOnly.MinValue);

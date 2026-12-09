@@ -2,7 +2,7 @@
 
 ## 🗓️ MusselCalendarView
 
-The calendar component. It fills the height of its parent, and other attributes such as `class`, `style` and `id` go to the root element. The root gets `data-attached` once its script is attached and the calls made before are applied, and loses it when the script is disposed; so does the root of `MusselMiniMonth`.  
+The calendar component. It fills the height of its parent, and other attributes such as `class`, `style` and `id` go to the root element. The root gets `data-attached` once its script is attached and the calls made before are applied, and loses it when the script is disposed; so do the roots of `MusselMiniMonth` and `MusselCalendarDragSource`.  
 
 | Name | Type | Default | Description |
 |---|---|---|---|
@@ -16,7 +16,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
 | `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid |
-| `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, and of an all-day item dropped on the time grid |
+| `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, of an all-day item dropped on the time grid, and of a drag source without `Duration` |
 | `HourHeight` | `int` | `48` | Pixels of an hour |
 | `ScrollHour` | `int` | `8` | The hour at the top when the time grid appears |
 | `MonthLanes` | `int` | `0` | Lanes of a month cell; `0` fits them to the row height. When a day has more items, the last lane shows how many are hidden |
@@ -46,14 +46,15 @@ The view does not convert time zones: give `SecondaryOffset` for the shown range
 | `RangeSelected` | `CalendarSelectEventArgs` | A click or a drag on empty space, with `Start`, `End`, `AllDay`, `Anchor` and `ResourceId` |
 | `ItemClicked` | `CalendarItemEventArgs` | A click, a tap, Enter or Space on an item, with `Item`, `Anchor` and `ResourceId` |
 | `ItemChanged` | `CalendarItemChangeEventArgs` | A move or a resize, with `Item` and the new `Start`, `End`, `AllDay` and `ResourceIds`; a move in the time grid, or of a timed item from the all-day lane to it, keeps the length and a resize keeps `Start`, to the tick |
+| `Dropped` | `CalendarDropEventArgs` | A `MusselCalendarDragSource` dropped on the view, with its `Value`, and `Start`, `End`, `AllDay`, `Anchor` and `ResourceId` as in `RangeSelected`; only a view with this set takes a drag source |
 | `MoreClicked` | `CalendarMoreEventArgs` | The hidden items of a month cell, with `Day`, every item of the day in `Items`, and `Anchor` |
 | `DayClicked` | `DateOnly` | The date of a day header, a month cell, a schedule day or a day of the year view |
 | `MonthClicked` | `DateOnly` | The first day of a month whose title was clicked in the year view; the titles are buttons only while this is set |
 
-`ItemChanged` does not change the item. Set the new values on the item to accept them; otherwise the item stays where it was.  
+`ItemChanged` does not change the item. Set the new values on the item to accept them; otherwise the item stays where it was. `Dropped` does not add an item either; add one to `Items` to place it.  
 `ResourceId` is the resource of the column, and `null` without `Resources`. A range selected in a column stays in the columns of its resource. A move to a column of another resource gives `ResourceIds` with the resource of the column it left replaced by the new one; when the item already has the new one, or without `Resources`, `ResourceIds` stays as it is.  
-Read-only items raise `ItemClicked` only. With `ReadOnly`, every item does so, and `RangeSelected` is not raised; dates and hidden counts still raise their events.  
-`Anchor` (`CalendarAnchor` with `Left`, `Top`, `Width` and `Height`) is the place of the item, the range or the hidden count in the viewport, for a popup.  
+Read-only items raise `ItemClicked` only. With `ReadOnly`, every item does so, and `RangeSelected` and `Dropped` are not raised; dates and hidden counts still raise their events.  
+`Anchor` (`CalendarAnchor` with `Left`, `Top`, `Width` and `Height`) is the place of the item, the range, the drop or the hidden count in the viewport, for a popup.  
 An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor event. The same goes for `DateChanged` and `MonthChanged` of `MusselMiniMonth`.  
 
 ### Operations
@@ -64,15 +65,32 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 | Open an item | Click | Tap | Enter or Space |
 | Move an item | Drag | Long press and drag | Alt+Left or Right to the previous or next shown day, Alt+Up or Down by a slot, Alt+Shift+Left or Right to the column of the previous or next resource |
 | Change the end | Drag the bottom edge | Long press on the bottom edge and drag | Alt+Shift+Up or Down |
-| Cancel a drag | Esc | | |
+| Place a drag source | Drag it to the view | Long press on it and drag | |
+| Cancel a drag | Esc | A second finger, for a drag source | |
 
 On touch, a long press is 400 ms, and one released without moving acts as a tap.  
-While a move or a change of the end waits for its answer, the calendar takes no other drag or key move; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
+While a move, a change of the end or a drop waits for its answer, the calendar takes no other drag or key move, and the preview of a drop stays, also while the handler awaits a dialog; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
 The schedule and the year views do not select or move: items of the schedule open by a click, a tap, Enter or Space, and a day of the year view raises `DayClicked`.  
 Each month of the year view is an ARIA grid named by its title. Tab stops at one day of the year; arrow keys move by a day (Left or Right) or a week (Up or Down), Home and End to the first and last day of the week, Page Up and Page Down by a month within the year, and Enter or Space raises `DayClicked`. With `MonthClicked`, Tab also stops at each month title, and Enter or Space on it raises `MonthClicked`. The date of today has `aria-current="date"` in every view.  
 
 A timed item dropped on the all-day lane becomes an all-day item of that day, and an all-day item dropped on the time grid gets `DefaultMinutes`; a timed item of 24 hours or more dropped from the all-day lane on the time grid keeps its length.  
-A drag near the top or bottom of the time grid scrolls it; on touch, only after the finger moves. On touch, moving before the long press scrolls the page.  
+A drag near the top or bottom of the time grid scrolls it; on touch, only after the finger moves, and for a drag source, only after it has been away from them since it entered the view. On touch, moving before the long press scrolls the page.  
+A drag source goes to the time grid and the all-day lane of `Day`, `Week` and `Days`, and to the cells of `Month`. On the time grid it starts at the top of the slot under the pointer and keeps `Duration`; on days it is an all-day item of `Duration` rounded up to whole days, one day at least. One of 24 hours or more dropped on the time grid shows in the all-day lane once added. A drop that would end after the last day of the calendar raises nothing.  
+
+## 🖐️ MusselCalendarDragSource
+
+Wraps HTML of the app, such as a row of a list, so that it can be dragged to a view. It does not name a view: the view under the pointer takes it. Other attributes such as `class` and `id` go to the root element, which has the class `mussel-calendar-drag-source`.  
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `Value` | `string?` | `null` | Passed to `Dropped`. It is written in the DOM, so pass an ID and look the data up in the handler |
+| `Duration` | `TimeSpan?` | `null` | The length of the item; `DefaultMinutes` of the view when `null`, zero or negative |
+| `Title` | `string?` | `null` | The text of the preview on the time grid and of the ghost; without it, the preview is a range and there is no ghost |
+| `Color` | `string?` | `null` | The color of the preview and the ghost, with the limits of `Color` of `CalendarItem` |
+| `ChildContent` | `RenderFragment?` | `null` | The content to drag from |
+
+Over a view that takes it, a preview shows where it goes: in the look of an item on the time grid, and as a range on days. Elsewhere, a ghost of one lane with `Title` follows the pointer; it has the class `mussel-calendar-drag-ghost` and is added to `body`. When nothing takes the drop, or the drag is cancelled, the ghost returns to the source in 200 ms, or disappears at once with reduced motion or when the source is not shown.  
+On touch, the root gets `data-armed` from the long press until the drag ends, for the look of the app.  
 
 ## 📅 MusselMiniMonth
 
@@ -177,6 +195,8 @@ These are for the calendar only. Set them on `.mussel-calendar` or on a `class` 
 | `--mussel-calendar-lane-height` | Lanes of the all-day row and month cells |
 | `--mussel-calendar-schedule-date-width`, `--mussel-calendar-schedule-time-width` | The date and the time columns of the schedule |
 | `--mussel-calendar-mini-day-size` | A day of `MusselMiniMonth`; the columns and the digits follow |
+
+The preview of a drop takes `--mussel-calendar-event`, `--mussel-calendar-event-text` and `--mussel-font-family` of the view. The ghost of a drag source takes them and `--mussel-calendar-lane-height` from the source, so set them on the source or a container of it.  
 
 ## 🚧 Not supported yet
 

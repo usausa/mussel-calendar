@@ -1,4 +1,4 @@
-<div @ref="element" @attributes="AdditionalAttributes" class="@RootClass" data-slot="@SlotMinutes" data-hour-height="@HourHeight" data-default-minutes="@DefaultMinutes" data-fit-lanes="@FitText" data-read-only="@ViewReadOnlyText" style="@RootStyle">
+<div @ref="element" @attributes="AdditionalAttributes" class="@RootClass" data-slot="@SlotMinutes" data-hour-height="@HourHeight" data-default-minutes="@DefaultMinutes" data-fit-lanes="@FitText" data-read-only="@ViewReadOnlyText" data-drop="@DropText" style="@RootStyle">
     @if (View == CalendarViewKind.Month)
     {
         <div class="@(ShowWeekNumbers ? "mc-month mc-week-numbers" : "mc-month")" style="--mc-days: @weeks[0].Days.Count">

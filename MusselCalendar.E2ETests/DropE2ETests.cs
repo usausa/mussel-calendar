@@ -1,0 +1,464 @@
+namespace MusselCalendar.E2ETests;
+
+using System.Text.RegularExpressions;
+
+using static Microsoft.Playwright.Assertions;
+
+public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IAsyncDisposable
+{
+    private const int HourHeight = 48;
+
+    private SamplePage? opened;
+
+    private ICDPSession? session;
+
+    public static TheoryData<string> Modes => ["server", "wasm"];
+
+    public async ValueTask DisposeAsync()
+    {
+        if (opened is not null)
+        {
+            await opened.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task ATaskDroppedOnTheTimeGridBecomesAnItemOfItsLengthAndLeavesTheList(string mode)
+    {
+        var sample = await OpenAsync(mode);
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var date = await column.GetAttributeAsync("data-date");
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+
+        await sample.DropAsync(sample.Source("議事録の整理"), box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 10);
+        Assert.Equal(0, await sample.Ghost.CountAsync());
+
+        var item = sample.Calendar.Locator(".mc-event", new() { HasText = "議事録の整理" });
+        await Expect(item).ToHaveAttributeAsync("data-start", $"{date}T10:00:00");
+        await Expect(item).ToHaveAttributeAsync("data-end", $"{date}T11:00:00");
+        await Expect(sample.Source("議事録の整理")).ToHaveCountAsync(0);
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task ATwoDayTaskDroppedOnAMonthCellBecomesATwoDayItem(string mode)
+    {
+        var sample = await OpenAsync(mode);
+        var cell = sample.Calendar.Locator(".mc-month-cell").Nth(17);
+        var date = await cell.GetAttributeAsync("data-date");
+        var box = await cell.BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+
+        await sample.DropAsync(sample.Source("出張の準備"), box.X + (box.Width / 2), box.Y + (box.Height / 2));
+
+        var item = sample.Item("出張の準備").First;
+        await Expect(item).ToHaveAttributeAsync("data-first", date ?? string.Empty);
+        await Expect(item).ToHaveAttributeAsync("data-days", "2");
+        await Expect(sample.Source("出張の準備")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task ATaskGoesToTheCalendarOfItsColumnButNotToAReadOnlyOne()
+    {
+        var sample = await OpenAsync("server");
+        await sample.Page.GetByLabel("カレンダーの並べ方").SelectOptionAsync("1");
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-column [data-id]", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        var date = await lunch.EvaluateAsync<string>("element => element.closest('.mc-column').dataset.date");
+        await sample.CountCallsAsync("OnDropAsync");
+
+        var cell = await sample.Calendar.Locator($".mc-allday-cell[data-date='{date}'][data-resource='個人']").BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        await sample.DropAsync(sample.Source("メールの返信"), cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+        var holiday = await sample.Calendar.Locator($".mc-column[data-date='{date}'][data-resource='祝日']").BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        await sample.DropAsync(sample.Source("資料の作成"), holiday.X + (holiday.Width / 2), holiday.Y + (11 * HourHeight));
+        await sample.Page.WaitForFunctionAsync("() => window.answered === 2");
+
+        var mail = sample.Item("メールの返信");
+        await Expect(mail).ToHaveAttributeAsync("data-resource", "個人");
+        await Expect(mail).ToHaveAttributeAsync("data-first", date);
+        await Expect(mail).ToHaveAttributeAsync("data-days", "1");
+        Assert.Equal(["祝日"], await sample.Page.EvaluateAsync<string[]>("() => window.sent.slice(1).map((args) => args[8])"));
+        await Expect(sample.Item("資料の作成")).ToHaveCountAsync(0);
+        await Expect(sample.Source("資料の作成")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task AReadOnlyViewAndTheYearDoNotTakeATask()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var source = sample.Source("資料の作成");
+        var cell = await sample.Calendar.Locator(".mc-month-cell").Nth(17).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        var (x, y) = (cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+
+        await page.GetByLabel("操作").SelectOptionAsync("1");
+        await sample.LiftAsync(source, x, y);
+        Assert.Equal(0, await sample.Previews.CountAsync());
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+
+        await sample.ShowAsync("年");
+        await Expect(sample.Calendar.Locator(".mc-year")).ToBeVisibleAsync();
+        await sample.LiftAsync(source, x, y);
+        Assert.Equal(0, await sample.Previews.CountAsync());
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+
+        await page.GetByLabel("操作").SelectOptionAsync("0");
+        await sample.ShowAsync("月");
+        await Expect(sample.Calendar.Locator(".mc-month")).ToBeVisibleAsync();
+        await sample.LiftAsync(source, x, y);
+        await Expect(sample.Previews.First).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+        await page.Mouse.UpAsync();
+        await Expect(source).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task ThePreviewOfADropStaysUntilItsAnswer()
+    {
+        var sample = await OpenAsync("server");
+        var cell = await sample.Calendar.Locator(".mc-month-cell").Nth(17).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        await sample.HoldCallsAsync("OnDropAsync");
+
+        await sample.DropAsync(sample.Source("資料の作成"), cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+        await sample.Page.WaitForFunctionAsync("() => window.held.length === 1");
+        await sample.Page.WaitForTimeoutAsync(300);
+
+        Assert.Equal(1, await sample.Previews.CountAsync());
+        var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        Assert.InRange(preview.X, cell.X - 1, cell.X + 1);
+        Assert.InRange(preview.Y, cell.Y - 1, cell.Y + 1);
+        await Expect(sample.Source("資料の作成")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task OnTheTimeGridThePreviewLooksLikeTheItemItBecomesAndOnDaysItIsARange()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var date = await column.GetAttributeAsync("data-date");
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var cell = await sample.Calendar.Locator($".mc-allday-cell[data-date='{date}']").BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+
+        var (x, y) = (box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 10);
+
+        await sample.LiftAsync(sample.Source("議事録の整理"), x, y);
+        await Expect(sample.Previews).ToHaveCountAsync(1);
+        await Expect(sample.Previews).ToHaveClassAsync(new Regex(@"\bmc-preview-item\b"));
+        await Expect(sample.Previews).Not.ToHaveClassAsync(new Regex(@"\bmc-preview-range\b"));
+        await Expect(sample.Previews).ToHaveTextAsync("議事録の整理");
+        var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        Assert.InRange(preview.Y, box.Y + (10 * HourHeight) - 1, box.Y + (10 * HourHeight) + 1);
+        Assert.InRange(preview.Height, HourHeight - 1, HourHeight + 1);
+        var look = await sample.Previews.EvaluateAsync<string[]>("(element) => { const style = getComputedStyle(element); return [style.backgroundColor, style.color]; }");
+
+        await page.Mouse.MoveAsync(cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+        await Expect(sample.Previews).ToHaveClassAsync(new Regex(@"\bmc-preview-range\b"));
+        await Expect(sample.Previews).ToHaveTextAsync(string.Empty);
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.UpAsync();
+
+        var item = sample.Calendar.Locator(".mc-event", new() { HasText = "議事録の整理" });
+        await Expect(item).ToHaveAttributeAsync("data-start", $"{date}T10:00:00");
+        Assert.Equal(look, await item.EvaluateAsync<string[]>("(element) => { const style = getComputedStyle(element); return [style.backgroundColor, style.color]; }"));
+        Assert.Equal("rgb(50, 116, 217)", look[0]);
+    }
+
+    [Fact]
+    public async Task ATwoDayTaskOnTheTimeGridIsClippedAtTheEndOfTheDayAndLandsInTheAllDayLane()
+    {
+        var sample = await OpenAsync("server");
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var date = await column.GetAttributeAsync("data-date") ?? throw new InvalidOperationException("The column has no date.");
+        await sample.Calendar.Locator(".mc-body").EvaluateAsync("(body) => { body.scrollTop = body.scrollHeight; }");
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+
+        await sample.LiftAsync(sample.Source("出張の準備"), box.X + (box.Width / 2), box.Y + (22 * HourHeight) + 6);
+        var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        Assert.InRange(preview.Height, (2 * HourHeight) - 1, (2 * HourHeight) + 1);
+        await sample.Page.Mouse.UpAsync();
+
+        var item = sample.Calendar.Locator(".mc-allday [data-id]", new() { HasText = "出張の準備" });
+        await Expect(item).ToHaveAttributeAsync("data-start", $"{date}T22:00:00");
+        await Expect(item).ToHaveAttributeAsync("data-end", $"{DateOnly.Parse(date, CultureInfo.InvariantCulture).AddDays(2):yyyy-MM-dd}T22:00:00");
+    }
+
+    [Fact]
+    public async Task TheGhostFollowsThePointerOutsideTheViewsHidesWhereATaskGoesAndFliesBackOnEscape()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var head = await sample.Calendar.Locator(".mc-weekday").Nth(3).BoundingBoxAsync() ?? throw new InvalidOperationException("The head is not shown.");
+        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+        var source = sample.Source("資料の作成");
+        var from = await source.BoundingBoxAsync() ?? throw new InvalidOperationException("The source is not shown.");
+        var (x, y) = (heading.X + (heading.Width / 2), heading.Y + (heading.Height / 2));
+        await RecordFlightsAsync(page);
+
+        await sample.LiftAsync(source, x, y);
+        await Expect(sample.Ghost).ToBeVisibleAsync();
+        await Expect(sample.Ghost).ToHaveTextAsync("資料の作成");
+        await Expect(sample.Ghost).ToHaveCSSAsync("opacity", "0.8");
+        await Expect(sample.Ghost).ToHaveCSSAsync("background-color", "rgb(50, 116, 217)");
+        var ghost = await sample.Ghost.BoundingBoxAsync() ?? throw new InvalidOperationException("The ghost is not shown.");
+        Assert.InRange(ghost.X + (ghost.Width / 2), x - 1, x + 1);
+        Assert.InRange(ghost.Y + (ghost.Height / 2), y - 1, y + 1);
+
+        await page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 10, new() { Steps = 4 });
+        Assert.False(await sample.Ghost.IsVisibleAsync());
+        Assert.Equal(1, await sample.Previews.CountAsync());
+
+        await page.Mouse.MoveAsync(head.X + (head.Width / 2), head.Y + (head.Height / 2), new() { Steps = 4 });
+        Assert.True(await sample.Ghost.IsVisibleAsync());
+        Assert.Equal(0, await sample.Previews.CountAsync());
+
+        await page.Keyboard.PressAsync("Escape");
+        var flight = await page.EvaluateAsync<double[]>("() => window.flights.map((flight) => [...flight.keyframes[1].translate.split(' ').map(parseFloat), flight.options.duration]).flat()");
+        Assert.Equal(3, flight.Length);
+        Assert.InRange(flight[0], from.X + (from.Width / 2) - (head.X + (head.Width / 2)) - 1, from.X + (from.Width / 2) - (head.X + (head.Width / 2)) + 1);
+        Assert.InRange(flight[1], from.Y + (from.Height / 2) - (head.Y + (head.Height / 2)) - 1, from.Y + (from.Height / 2) - (head.Y + (head.Height / 2)) + 1);
+        Assert.Equal(200, flight[2]);
+        Assert.True(await sample.Ghost.IsVisibleAsync());
+
+        await page.EvaluateAsync("() => window.flights[0].animation.finish()");
+        await Expect(sample.Ghost).ToHaveCountAsync(0);
+        await page.Mouse.UpAsync();
+        await Expect(source).ToHaveCountAsync(1);
+    }
+
+    [Theory]
+    [InlineData("back")]
+    [InlineData("reduced")]
+    [InlineData("hidden")]
+    public async Task AGhostLeftOutsideTheViewsFliesBackUnlessMotionIsReducedOrItsSourceIsNotShown(string kind)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+        var source = sample.Source("資料の作成");
+        await RecordFlightsAsync(page);
+        if (kind == "reduced")
+        {
+            await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+        }
+
+        await sample.LiftAsync(source, heading.X + (heading.Width / 2), heading.Y + (heading.Height / 2));
+        await Expect(sample.Ghost).ToBeVisibleAsync();
+        if (kind == "hidden")
+        {
+            await source.EvaluateAsync("(element) => { element.style.display = 'none'; }");
+        }
+
+        await page.Mouse.UpAsync();
+
+        Assert.Equal(kind == "back" ? 1 : 0, await sample.Ghost.CountAsync());
+        Assert.Equal(kind == "back" ? 1 : 0, await page.EvaluateAsync<int>("() => window.flights.length"));
+        Assert.Equal(0, await sample.Previews.CountAsync());
+        await Expect(source).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task ASourceWithoutATitleHasNoGhostAndARangeOnTheTimeGrid()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+        var source = sample.Source("議事録の整理");
+
+        // No sample has a source without a title, so the title C# writes is removed in the browser
+        await source.EvaluateAsync("(element) => element.removeAttribute('data-mussel-title')");
+        await sample.LiftAsync(source, heading.X + (heading.Width / 2), heading.Y + (heading.Height / 2));
+        Assert.Equal(0, await sample.Ghost.CountAsync());
+
+        await page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 10, new() { Steps = 4 });
+        await Expect(sample.Previews).ToHaveCountAsync(1);
+        await Expect(sample.Previews).ToHaveClassAsync(new Regex(@"\bmc-preview-range\b"));
+        await Expect(sample.Previews).Not.ToHaveClassAsync(new Regex(@"\bmc-preview-item\b"));
+        await Expect(sample.Previews).ToHaveTextAsync(string.Empty);
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+        Assert.Equal(0, await sample.Ghost.CountAsync());
+    }
+
+    [Fact]
+    public async Task ATouchLiftsATaskOnlyAfterALongPress()
+    {
+        var sample = await OpenTouchAsync();
+        var source = sample.Source("資料の作成");
+        var box = await source.BoundingBoxAsync() ?? throw new InvalidOperationException("The source is not shown.");
+        var cell = sample.Calendar.Locator(".mc-month-cell").Nth(17);
+        var date = await cell.GetAttributeAsync("data-date") ?? throw new InvalidOperationException("The cell has no date.");
+        var target = await cell.BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        var from = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        var to = (target.X + (target.Width / 2), target.Y + (target.Height / 2));
+        await RecordFlightsAsync(sample.Page);
+
+        await TouchAsync("touchStart", from);
+        await SlideAsync(from, (from.Item1, from.Item2 + 40));
+        await sample.Page.WaitForTimeoutAsync(600);
+        Assert.False(await source.EvaluateAsync<bool>("(element) => element.hasAttribute('data-armed')"));
+        Assert.Equal(0, await sample.Ghost.CountAsync());
+        Assert.Equal(0, await sample.Previews.CountAsync());
+        await TouchAsync("touchEnd");
+
+        Assert.Equal("none", await source.EvaluateAsync<string>("(element) => getComputedStyle(element).boxShadow"));
+        await TouchAsync("touchStart", from);
+        await Expect(source).ToHaveAttributeAsync("data-armed", string.Empty);
+        Assert.EndsWith("inset", await source.EvaluateAsync<string>("(element) => getComputedStyle(element).boxShadow"), StringComparison.Ordinal);
+        await SlideAsync(from, to);
+        await Expect(sample.Previews).ToHaveCountAsync(1);
+        await TouchAsync("touchEnd");
+
+        await Expect(sample.Item("資料の作成")).ToHaveAttributeAsync("data-first", date);
+        await Expect(source).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task ASecondFingerCancelsATouchDragAndTheGhostFliesBack()
+    {
+        var sample = await OpenTouchAsync();
+        var page = sample.Page;
+        var source = sample.Source("資料の作成");
+        var box = await source.BoundingBoxAsync() ?? throw new InvalidOperationException("The source is not shown.");
+        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+        var from = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        var outside = (heading.X + (heading.Width / 2), heading.Y + (heading.Height / 2));
+        await RecordFlightsAsync(page);
+
+        await TouchAsync("touchStart", from);
+        await Expect(source).ToHaveAttributeAsync("data-armed", string.Empty);
+        await SlideAsync(from, outside);
+        await Expect(sample.Ghost).ToBeVisibleAsync();
+        await TouchAsync("touchStart", outside, (outside.Item1, 860));
+
+        await page.WaitForFunctionAsync("() => window.flights.length === 1");
+        Assert.False(await source.EvaluateAsync<bool>("(element) => element.hasAttribute('data-armed')"));
+        Assert.Equal(0, await sample.Previews.CountAsync());
+        await TouchAsync("touchEnd");
+        await Expect(source).ToHaveCountAsync(1);
+        Assert.Equal(1, await page.EvaluateAsync<int>("() => window.flights.length"));
+    }
+
+    [Fact]
+    public async Task TheTimeGridScrollsForATaskOnlyAfterItHasBeenAwayFromTheEdges()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var body = sample.Calendar.Locator(".mc-body");
+        await Expect(sample.Calendar.Locator(".mc-column").First).ToBeVisibleAsync();
+        await body.EvaluateAsync($"(body) => {{ body.scrollTop = {6 * HourHeight}; }}");
+        var area = await body.BoundingBoxAsync() ?? throw new InvalidOperationException("The body is not shown.");
+        var view = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
+        var column = await sample.Calendar.Locator(".mc-column").Nth(3).BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var x = column.X + (column.Width / 2);
+
+        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+
+        await sample.LiftAsync(sample.Source("資料の作成"), heading.X + (heading.Width / 2), view.Y - 20);
+        await page.Mouse.MoveAsync(x, view.Y - 20, new() { Steps = 4 });
+        await page.Mouse.MoveAsync(x, area.Y + 10, new() { Steps = 10 });
+        await page.WaitForTimeoutAsync(500);
+        Assert.Equal(6 * HourHeight, await body.EvaluateAsync<double>("(body) => body.scrollTop"));
+        Assert.Equal(1, await sample.Previews.CountAsync());
+
+        await page.Mouse.MoveAsync(x, area.Y + (area.Height / 2), new() { Steps = 4 });
+        await page.Mouse.MoveAsync(x, area.Y + 10, new() { Steps = 4 });
+        await page.WaitForFunctionAsync("(top) => document.querySelector('.mussel-calendar .mc-body').scrollTop < top", 6 * HourHeight);
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task OnANarrowScreenTheTasksAreOneRowUnderTheToolbarAndTheViewTakesTheRowBackWhenTheyAreGone()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await page.SetViewportSizeAsync(600, 900);
+        var tasks = page.Locator(".app-tasks");
+        await Expect(page.Locator(".mussel-mini-month")).ToBeHiddenAsync();
+        await Expect(page.Locator(".app-calendars")).ToBeHiddenAsync();
+        await Expect(tasks.Locator(".app-heading")).ToBeHiddenAsync();
+        var toolbar = await page.Locator(".app-toolbar").BoundingBoxAsync() ?? throw new InvalidOperationException("The toolbar is not shown.");
+        var row = await tasks.BoundingBoxAsync() ?? throw new InvalidOperationException("The tasks are not shown.");
+        var view = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
+        Assert.InRange(row.Y, toolbar.Y + toolbar.Height - 1, toolbar.Y + toolbar.Height + 1);
+        Assert.InRange(view.Y, row.Y + row.Height - 1, row.Y + row.Height + 1);
+        Assert.Single((await page.Locator(".app-task").EvaluateAllAsync<double[]>("(elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top))")).Distinct());
+
+        string[] titles = ["メールの返信", "議事録の整理", "資料の作成", "出張の準備"];
+        for (var i = 0; i < titles.Length; i++)
+        {
+            var cell = await sample.Calendar.Locator(".mc-month-cell").Nth(15 + i).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+            await sample.DropAsync(sample.Source(titles[i]), cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+            await Expect(sample.Source(titles[i])).ToHaveCountAsync(0);
+        }
+
+        await Expect(tasks).ToHaveCountAsync(0);
+        var taken = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
+        Assert.InRange(taken.Y, toolbar.Y + toolbar.Height - 1, toolbar.Y + toolbar.Height + 1);
+        Assert.InRange(taken.Height, view.Height + row.Height - 1, view.Height + row.Height + 1);
+    }
+
+    private static async Task RecordFlightsAsync(IPage page) =>
+        await page.EvaluateAsync(
+            """
+            () => {
+                const animate = Element.prototype.animate;
+                window.flights = [];
+                Element.prototype.animate = function (keyframes, options) {
+                    const animation = animate.call(this, keyframes, options);
+                    if (this.classList.contains('mussel-calendar-drag-ghost')) {
+                        animation.pause();
+                        window.flights.push({ keyframes, options, animation });
+                    }
+                    return animation;
+                };
+            }
+            """).ConfigureAwait(true);
+
+    private async Task<SamplePage> OpenAsync(string mode, bool touch = false) =>
+        opened = await app.OpenAsync(string.Empty, mode, touch).ConfigureAwait(true);
+
+    private async Task<SamplePage> OpenTouchAsync()
+    {
+        var sample = await OpenAsync("server", true).ConfigureAwait(true);
+        session = await sample.Page.Context.NewCDPSessionAsync(sample.Page).ConfigureAwait(true);
+        return sample;
+    }
+
+    private async Task SlideAsync((float X, float Y) from, (float X, float Y) to)
+    {
+        for (var step = 1; step <= 10; step++)
+        {
+            await TouchAsync("touchMove", (from.X + ((to.X - from.X) * step / 10), from.Y + ((to.Y - from.Y) * step / 10))).ConfigureAwait(true);
+        }
+    }
+
+    private async Task TouchAsync(string type, params (float X, float Y)[] points) =>
+        await session!.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+        {
+            ["type"] = type,
+            ["touchPoints"] = points.Select(static (p, i) => new Dictionary<string, object> { ["x"] = p.X, ["y"] = p.Y, ["id"] = i + 1 }).ToArray()
+        }).ConfigureAwait(true);
+}

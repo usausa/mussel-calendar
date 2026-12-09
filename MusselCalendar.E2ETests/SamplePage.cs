@@ -10,11 +10,31 @@ public sealed class SamplePage(IBrowserContext context, IPage page) : IAsyncDisp
 
     public ILocator Item(string title) => Calendar.Locator("[data-id]").Filter(new() { HasText = title });
 
+    public ILocator Source(string title) => page.Locator(".mussel-calendar-drag-source").Filter(new() { HasText = title });
+
+    public ILocator Previews => page.Locator(".mc-preview:visible");
+
+    public ILocator Ghost => page.Locator(".mussel-calendar-drag-ghost");
+
     public Task WaitForCalendarAsync() =>
         page.WaitForFunctionAsync(
-            "() => { const roots = document.querySelectorAll('.mussel-calendar, .mussel-mini-month'); return (roots.length > 0) && [...roots].every((root) => root.hasAttribute('data-attached')); }",
+            "() => { const roots = document.querySelectorAll('.mussel-calendar, .mussel-mini-month, .mussel-calendar-drag-source'); return (roots.length > 0) && [...roots].every((root) => root.hasAttribute('data-attached')); }",
             null,
             new() { Timeout = 30_000 });
+
+    public async Task LiftAsync(ILocator source, float x, float y)
+    {
+        var box = await source.BoundingBoxAsync().ConfigureAwait(true) ?? throw new InvalidOperationException("The source is not shown.");
+        await page.Mouse.MoveAsync(box.X + (box.Width / 2), box.Y + (box.Height / 2)).ConfigureAwait(true);
+        await page.Mouse.DownAsync().ConfigureAwait(true);
+        await page.Mouse.MoveAsync(x, y, new() { Steps = 10 }).ConfigureAwait(true);
+    }
+
+    public async Task DropAsync(ILocator source, float x, float y)
+    {
+        await LiftAsync(source, x, y).ConfigureAwait(true);
+        await page.Mouse.UpAsync().ConfigureAwait(true);
+    }
 
     public Task ShowAsync(string view) => page.GetByRole(AriaRole.Checkbox, new() { Name = view, Exact = true }).ClickAsync();
 
@@ -84,6 +104,25 @@ public sealed class SamplePage(IBrowserContext context, IPage page) : IAsyncDisp
                         return new Promise(() => { });
                     }
                     return invoke.call(this, name, ...args);
+                };
+            }
+            """,
+            names);
+
+    public Task CountCallsAsync(params string[] names) =>
+        page.EvaluateAsync(
+            """
+            names => {
+                const proto = DotNet.DotNetObject.prototype;
+                const invoke = proto.invokeMethodAsync;
+                window.sent = [];
+                window.answered = 0;
+                proto.invokeMethodAsync = function (name, ...args) {
+                    if (!names.includes(name)) {
+                        return invoke.call(this, name, ...args);
+                    }
+                    window.sent.push(args);
+                    return invoke.call(this, name, ...args).finally(() => { window.answered++; });
                 };
             }
             """,

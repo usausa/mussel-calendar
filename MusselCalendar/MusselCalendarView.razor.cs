@@ -191,6 +191,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     [Parameter]
     public EventCallback<DateOnly> MonthClicked { get; set; }
 
+    [Parameter]
+    public EventCallback<CalendarDropEventArgs> Dropped { get; set; }
+
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
@@ -211,6 +214,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private string FitText => FitsLanes ? "true" : "false";
 
     private string ViewReadOnlyText => ReadOnly ? "true" : "false";
+
+    private string DropText => Dropped.HasDelegate ? "true" : "false";
 
     private bool ShowsTimeGrid => View is CalendarViewKind.Day or CalendarViewKind.Week or CalendarViewKind.Days;
 
@@ -334,6 +339,14 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         if (!ReadOnly && TryParse(start, out var begin) && TryParse(until, out var end))
         {
             await RangeSelected.InvokeAsync(new CalendarSelectEventArgs(begin, end, allDay, new CalendarAnchor(left, top, width, height), KnownResource(resource))).ConfigureAwait(true);
+        }
+    }
+
+    internal async Task OnDropAsync(string? value, string? duration, string start, bool allDay, double left, double top, double width, double height, string? resource)
+    {
+        if (!ReadOnly && TryParse(start, out var begin) && TryShift(begin, DropTicks(duration, allDay), out var end))
+        {
+            await Dropped.InvokeAsync(new CalendarDropEventArgs(value, begin, end, allDay, new CalendarAnchor(left, top, width, height), KnownResource(resource))).ConfigureAwait(true);
         }
     }
 
@@ -566,6 +579,12 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         var fits = (shifted >= DateTime.MinValue.Ticks) && (shifted <= DateTime.MaxValue.Ticks);
         result = fits ? new DateTime((long)shifted, value.Kind) : default;
         return fits;
+    }
+
+    private Int128 DropTicks(string? duration, bool allDay)
+    {
+        var ticks = Int64.TryParse(duration, NumberStyles.None, CultureInfo.InvariantCulture, out var given) && (given > 0) ? given : (Int128)DefaultMinutes * TimeSpan.TicksPerMinute;
+        return allDay ? Int128.Max((ticks + TimeSpan.TicksPerDay - 1) / TimeSpan.TicksPerDay, 1) * TimeSpan.TicksPerDay : ticks;
     }
 
     private static bool TryEnd(CalendarItem item, DateTime begin, string? until, out DateTime end)

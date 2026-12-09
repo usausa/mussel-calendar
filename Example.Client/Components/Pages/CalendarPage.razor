@@ -41,7 +41,7 @@
             <option value="0">勤務時間なし</option>
             <option value="1">9 時から 18 時</option>
         </select>
-        <MudToggleGroup T="CalendarViewKind" @bind-Value="view" Size="Size.Small" Outlined="true">
+        <MudToggleGroup T="CalendarViewKind" @bind-Value="view" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(6, minmax(max-content, 1fr))">
             <MudToggleItem Value="CalendarViewKind.Day" Text="日" />
             <MudToggleItem Value="CalendarViewKind.Week" Text="週" />
             <MudToggleItem Value="CalendarViewKind.Days" Text="4日" />
@@ -63,6 +63,20 @@
                 </label>
             }
         </div>
+        @if (tasks.Count > 0)
+        {
+            <div class="app-tasks">
+                <span class="app-heading">未定の作業</span>
+                @foreach (var task in tasks)
+                {
+                    <MusselCalendarDragSource @key="task.Id" class="app-task" Value="@task.Id" Duration="task.Duration" Title="@task.Title" Color="@TaskColor">
+                        <span class="app-swatch" style="--color: @TaskColor"></span>
+                        <span class="app-task-title">@task.Title</span>
+                        <span class="app-task-length">@task.LengthText</span>
+                    </MusselCalendarDragSource>
+                }
+            </div>
+        }
     </div>
     <div class="app-main">
         <MusselCalendarView View="view"
@@ -91,7 +105,8 @@
                             ItemChanged="OnItemChanged"
                             MoreClicked="OnMoreClicked"
                             DayClicked="OnDayClicked"
-                            MonthClicked="OnMonthClicked" />
+                            MonthClicked="OnMonthClicked"
+                            Dropped="OnDropped" />
     </div>
 </div>
 

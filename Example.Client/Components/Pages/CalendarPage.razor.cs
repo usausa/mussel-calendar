@@ -23,6 +23,8 @@ public sealed partial class CalendarPage
 
     private readonly List<CalendarItem> items = [];
 
+    private readonly List<SampleTask> tasks = [.. SampleData.CreateTasks()];
+
     private readonly HashSet<DateOnly> holidays = [];
 
     private CalendarViewKind view = CalendarViewKind.Month;
@@ -65,6 +67,8 @@ public sealed partial class CalendarPage
         sideBySide ? [.. calendars.Where(static x => x.Visible).Select(static x => new CalendarResource { Id = x.Name, Title = x.Name, Color = x.Color })] : [];
 
     private SampleCalendar HolidayCalendar => calendars[2];
+
+    private string TaskColor => calendars[0].Color;
 
     private TimeSpan LocalOffset => TimeZoneInfo.Local.GetUtcOffset(Range.StartTime);
 
@@ -258,6 +262,28 @@ public sealed partial class CalendarPage
             item.ResourceIds = e.ResourceIds;
             item.Color = e.ResourceIds.Count == 1 ? CalendarOf(e.ResourceIds[0])?.Color : null;
         }
+    }
+
+    private void OnDropped(CalendarDropEventArgs e)
+    {
+        var task = tasks.Find(x => String.Equals(x.Id, e.Value, StringComparison.Ordinal));
+        var calendar = e.ResourceId is { } id ? CalendarOf(id) : calendars[0];
+        if ((task is null) || (calendar is not { ReadOnly: false }))
+        {
+            return;
+        }
+
+        items.Add(new CalendarItem
+        {
+            Id = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture),
+            Title = task.Title,
+            Start = e.Start,
+            End = e.End,
+            AllDay = e.AllDay,
+            Color = calendar.Color,
+            ResourceIds = [calendar.Name]
+        });
+        tasks.Remove(task);
     }
 
     private void OnMoreClicked(CalendarMoreEventArgs e)

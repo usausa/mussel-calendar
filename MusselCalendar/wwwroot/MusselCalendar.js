@@ -5,7 +5,10 @@ const EDGE_ZONE = 40;
 const EDGE_SPEED = 16;
 const SCROLL_MARGIN = 8;
 const ANSWER_LIMIT = 60000;
+const RETURN_DURATION = 200;
+const TICKS_PER_MINUTE = 600000000;
 
+const calendars = new Map();
 const limited = (call, late) => {
     const timer = setTimeout(late, ANSWER_LIMIT);
     return call.finally(() => clearTimeout(timer));
@@ -38,6 +41,8 @@ export const targetOf = (cell, e) => {
     return e.key === 'Home' ? '0001-01-01' : e.key === 'End' ? '9999-12-31' : null;
 };
 export const isMoveKey = (key) => MOVE_KEYS.includes(key);
+export const minutesOf = (ticks) => (/^\d+$/.test(ticks ?? '') && (Number(ticks) > 0) ? Number(ticks) / TICKS_PER_MINUTE : null);
+export const dropDays = (minutes) => Math.max(Math.ceil(minutes / 1440), 1);
 export const neighborResource = (ids, current, step) => {
     const index = ids.indexOf(current);
     const next = index < 0 ? -1 : index + step;
@@ -72,11 +77,35 @@ const ARROW_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const MOVE_KEYS = [...ARROW_KEYS, 'Home', 'End', 'PageUp', 'PageDown'];
 const anchorOf = (rect) => [rect.left, rect.top, rect.width, rect.height];
 const preventDefault = (e) => e.preventDefault();
-const THEME_NAMES = ['--mussel-calendar-range', '--mussel-calendar-range-border', '--mussel-font-family'];
+const THEME_NAMES = ['--mussel-calendar-range', '--mussel-calendar-range-border', '--mussel-calendar-event', '--mussel-calendar-event-text', '--mussel-font-family'];
+const GHOST_NAMES = ['--mussel-calendar-event', '--mussel-calendar-event-text', '--mussel-calendar-lane-height', '--mussel-font-family'];
+const themeOf = (element, names) => {
+    const style = getComputedStyle(element);
+    return names.map((name) => [name, style.getPropertyValue(name)]);
+};
 const applyTheme = (element, theme) => {
     for (const [name, value] of theme) {
         element.style.setProperty(name, value);
     }
+};
+const returnGhost = (ghost, source, from) => {
+    const rect = source.isConnected ? source.getBoundingClientRect() : null;
+    if (!rect || (rect.width === 0) || (rect.height === 0) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        ghost.remove();
+        return;
+    }
+    ghost.hidden = false;
+    const x = rect.left + (rect.width / 2) - from.x;
+    const y = rect.top + (rect.height / 2) - from.y;
+    const animation = ghost.animate([{ translate: '0 0' }, { translate: `${x}px ${y}px` }], { duration: RETURN_DURATION, easing: 'ease-out' });
+    const remove = () => ghost.remove();
+    animation.onfinish = remove;
+    animation.oncancel = remove;
+};
+const viewAt = (x, y) => {
+    const root = document.elementFromPoint(x, y)?.closest('.mussel-calendar');
+    const view = root ? calendars.get(root) : null;
+    return view?.accepts() ? view : null;
 };
 
 class Calendar {
@@ -88,6 +117,9 @@ class Calendar {
         this.previews = [];
         this.frame = 0;
         this.settling = null;
+        this.external = null;
+        this.externalFrame = 0;
+        this.theme = null;
         this.onPointerDown = (e) => this.pointerDown(e);
         this.onPointerMove = (e) => this.pointerMove(e);
         this.onPointerUp = (e) => this.pointerUp(e, true);
@@ -119,6 +151,7 @@ class Calendar {
         this.lanes = 0;
         this.resizeObserver = new ResizeObserver(() => this.fit());
         this.resizeObserver.observe(root);
+        calendars.set(root, this);
     }
 
     get slot() {
@@ -135,6 +168,10 @@ class Calendar {
 
     get readOnly() {
         return this.root.dataset.readOnly === 'true';
+    }
+
+    accepts() {
+        return (this.root.dataset.drop === 'true') && !this.readOnly && !this.drag && !this.pending && !this.settling && !!this.root.querySelector('.mc-column, .mc-cell');
     }
 
     scroll(hour) {
@@ -261,7 +298,7 @@ class Calendar {
         if (!item) {
             return;
         }
-        const busy = this.drag || this.settling;
+        const busy = this.drag || this.settling || this.external;
         const id = item.dataset.id;
         if ((e.key === 'Enter') || (e.key === ' ')) {
             e.preventDefault();
@@ -507,11 +544,7 @@ class Calendar {
         } else if (d.kind === 'resize') {
             d.column = this.columnAt(p.item.getBoundingClientRect().left + 1);
         }
-        const style = getComputedStyle(this.root);
-        d.theme = THEME_NAMES.map((name) => [name, style.getPropertyValue(name)]);
-        for (const element of this.previews) {
-            applyTheme(element, d.theme);
-        }
+        this.takeTheme();
         this.drag = d;
         if (d.id) {
             this.dim(d.id, true);
@@ -520,6 +553,13 @@ class Calendar {
         window.addEventListener('keydown', this.onWindowKeyDown, true);
         this.frame = requestAnimationFrame(() => this.tick());
         this.update();
+    }
+
+    takeTheme() {
+        this.theme = themeOf(this.root, THEME_NAMES);
+        for (const element of this.previews) {
+            applyTheme(element, this.theme);
+        }
     }
 
     dim(id, value) {
@@ -533,23 +573,31 @@ class Calendar {
         if (!d) {
             return;
         }
-        const body = this.root.querySelector('.mc-body');
         const zone = this.zoneAt(d.x, d.y);
         const scrollable = (d.kind === 'create-time') || (d.kind === 'resize') || ((d.kind === 'move-time') && (zone !== 'allday')) || ((d.kind === 'move-day') && (zone === 'time'));
-        if (body && scrollable && d.moved) {
-            const rect = body.getBoundingClientRect();
-            if ((d.x >= rect.left) && (d.x <= rect.right)) {
-                const delta = d.y < rect.top + EDGE_ZONE ? -EDGE_SPEED : d.y > rect.bottom - EDGE_ZONE ? EDGE_SPEED : 0;
-                if (delta !== 0) {
-                    const before = body.scrollTop;
-                    body.scrollTop += delta;
-                    if (body.scrollTop !== before) {
-                        this.update();
-                    }
-                }
-            }
+        if (scrollable && d.moved && this.scrollEdge(d.x, d.y)) {
+            this.update();
         }
         this.frame = requestAnimationFrame(() => this.tick());
+    }
+
+    edgeDelta(x, y) {
+        const rect = this.root.querySelector('.mc-body')?.getBoundingClientRect();
+        if (!rect || (x < rect.left) || (x > rect.right)) {
+            return null;
+        }
+        return y < rect.top + EDGE_ZONE ? -EDGE_SPEED : y > rect.bottom - EDGE_ZONE ? EDGE_SPEED : 0;
+    }
+
+    scrollEdge(x, y) {
+        const delta = this.edgeDelta(x, y);
+        if (!delta) {
+            return false;
+        }
+        const body = this.root.querySelector('.mc-body');
+        const before = body.scrollTop;
+        body.scrollTop += delta;
+        return body.scrollTop !== before;
     }
 
     update() {
@@ -626,22 +674,25 @@ class Calendar {
             const element = document.createElement('div');
             element.className = 'mc-preview';
             element.setAttribute('aria-hidden', 'true');
-            if (this.drag) {
-                applyTheme(element, this.drag.theme);
+            if (this.theme) {
+                applyTheme(element, this.theme);
             }
             document.body.appendChild(element);
             this.previews.push(element);
         }
         const element = this.previews[index];
         element.style.display = 'block';
+        const style = item instanceof Element ? getComputedStyle(item) : null;
+        const look = (item && !style) ? item : null;
         element.classList.toggle('mc-preview-range', !item);
-        const style = item ? getComputedStyle(item) : null;
+        element.classList.toggle('mc-preview-item', look !== null);
+        element.style.setProperty('--mc-color', look?.color ?? '');
         element.style.backgroundColor = style?.backgroundColor ?? '';
         element.style.backgroundImage = style?.backgroundImage ?? '';
         element.style.color = style?.color ?? '';
         element.style.textDecorationLine = style?.textDecorationLine ?? '';
         element.style.setProperty('--mc-preview-edge', (style && (style.boxShadow !== 'none')) ? style.boxShadow : '');
-        element.textContent = item ? (item.querySelector('.mc-event-title, .mc-bar-title')?.textContent ?? '') : '';
+        element.textContent = style ? (item.querySelector('.mc-event-title, .mc-bar-title')?.textContent ?? '') : (look?.title ?? '');
         return element;
     }
 
@@ -733,6 +784,80 @@ class Calendar {
         }
     }
 
+    enterExternal(carry) {
+        this.external = { carry, x: 0, y: 0, result: null, ready: false };
+        this.takeTheme();
+        this.externalFrame = requestAnimationFrame(() => this.externalTick());
+    }
+
+    moveExternal(x, y) {
+        const e = this.external;
+        e.x = x;
+        e.y = y;
+        if (!e.ready) {
+            e.ready = (this.zoneAt(x, y) === 'time') && (this.edgeDelta(x, y) === 0);
+        }
+        this.updateExternal();
+        return e.result !== null;
+    }
+
+    externalTick() {
+        const e = this.external;
+        if (!e) {
+            return;
+        }
+        if (e.ready && (this.zoneAt(e.x, e.y) !== 'allday') && this.scrollEdge(e.x, e.y)) {
+            this.updateExternal();
+        }
+        this.externalFrame = requestAnimationFrame(() => this.externalTick());
+    }
+
+    updateExternal() {
+        const e = this.external;
+        const minutes = e.carry.minutes ?? this.defaultMinutes;
+        const zone = this.zoneAt(e.x, e.y);
+        e.result = null;
+        if (zone === 'time') {
+            const at = this.timeAt(e.x, e.y, Math.floor);
+            if (at) {
+                const base = dayStart(at.column.element.dataset.date);
+                e.result = { start: at.minutes, allDay: false, resource: at.column.element.dataset.resource ?? null };
+                this.showTime(at.column, at.minutes - base, Math.min(at.minutes - base + minutes, 1440), e.carry.look);
+            }
+        } else if (zone !== null) {
+            const cell = this.cellAt(e.x, e.y);
+            const date = cell?.dataset.date;
+            if (date) {
+                const resource = cell.dataset.resource ?? null;
+                e.result = { start: dayStart(date), allDay: true, resource };
+                this.showDays(date, addDays(date, dropDays(minutes)), resource);
+            }
+        }
+        if (!e.result) {
+            this.hidePreviews(0);
+        }
+    }
+
+    leaveExternal() {
+        cancelAnimationFrame(this.externalFrame);
+        this.external = null;
+        this.hidePreviews(0);
+    }
+
+    dropExternal() {
+        cancelAnimationFrame(this.externalFrame);
+        const e = this.external;
+        this.external = null;
+        const r = e?.result;
+        if (!r) {
+            this.hidePreviews(0);
+            return false;
+        }
+        const rect = this.previews[0]?.getBoundingClientRect() ?? new DOMRect(e.x, e.y, 0, 0);
+        this.settle(this.dotnet.invokeMethodAsync('OnDropAsync', e.carry.value, e.carry.duration, format(r.start), r.allDay, ...anchorOf(rect), r.resource), null);
+        return true;
+    }
+
     settle(call, focusId, focusResource = null) {
         const state = { done: false, observer: null };
         this.settling = state;
@@ -813,8 +938,14 @@ class Calendar {
     }
 
     dispose() {
+        calendars.delete(this.root);
         if (this.drag) {
             this.finish(false);
+        }
+        if (this.external) {
+            const carry = this.external.carry;
+            this.leaveExternal();
+            carry.source.lost(this);
         }
         this.settling?.observer?.disconnect();
         this.settling = null;
@@ -832,6 +963,203 @@ class Calendar {
         }
         this.previews = [];
         delete this.root.dataset.attached;
+    }
+}
+
+class DragSource {
+    constructor(element) {
+        this.element = element;
+        this.carry = null;
+        this.stop = null;
+        this.armed = false;
+        this.onDown = (e) => this.down(e);
+        this.onTouchMove = (e) => {
+            if (this.armed) {
+                e.preventDefault();
+            }
+        };
+        element.addEventListener('pointerdown', this.onDown);
+        element.addEventListener('touchmove', this.onTouchMove, { passive: false });
+        element.dataset.attached = '';
+    }
+
+    down(event) {
+        if (event.button !== 0) {
+            return;
+        }
+        const touch = event.pointerType === 'touch';
+        if (!touch) {
+            event.preventDefault();
+        }
+        const start = { x: event.clientX, y: event.clientY };
+        let dragging = false;
+        let armed = !touch;
+        const timer = touch
+            ? setTimeout(() => {
+                armed = true;
+                this.armed = true;
+                this.element.setAttribute('data-armed', '');
+            }, LONG_PRESS_DELAY)
+            : 0;
+        const block = (e) => {
+            if (armed) {
+                e.preventDefault();
+            }
+        };
+        const move = (e) => {
+            if (e.pointerId !== event.pointerId) {
+                return;
+            }
+            if (!dragging) {
+                const distance = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+                if (!armed) {
+                    if (distance >= TOUCH_THRESHOLD) {
+                        end();
+                    }
+                    return;
+                }
+                if (distance < (touch ? TOUCH_THRESHOLD : MOUSE_THRESHOLD)) {
+                    return;
+                }
+                dragging = true;
+                this.lift();
+            }
+            this.move(e.clientX, e.clientY);
+        };
+        const up = (e) => {
+            if (e.pointerId !== event.pointerId) {
+                return;
+            }
+            if (dragging) {
+                this.drop(e.clientX, e.clientY);
+            }
+            end();
+        };
+        const cancel = (e) => {
+            if (e && (e.pointerId !== undefined) && (e.pointerId !== event.pointerId)) {
+                return;
+            }
+            if (dragging) {
+                this.cancel(true);
+            }
+            end();
+        };
+        const key = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                cancel();
+            }
+        };
+        const second = (e) => {
+            if ((e.pointerType === 'touch') && (e.pointerId !== event.pointerId)) {
+                cancel();
+            }
+        };
+        const end = () => {
+            clearTimeout(timer);
+            this.armed = false;
+            this.element.removeAttribute('data-armed');
+            if (this.stop === end) {
+                this.stop = null;
+            }
+            window.removeEventListener('pointerdown', second, true);
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', cancel);
+            window.removeEventListener('keydown', key, true);
+            window.removeEventListener('contextmenu', block, true);
+        };
+        this.stop = end;
+        window.addEventListener('pointerdown', second, true);
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', cancel);
+        window.addEventListener('keydown', key, true);
+        if (touch) {
+            window.addEventListener('contextmenu', block, true);
+        }
+    }
+
+    lift() {
+        const data = this.element.dataset;
+        const look = data.musselTitle ? { title: data.musselTitle, color: data.musselColor ?? null } : null;
+        this.carry = { source: this, view: null, value: data.musselValue ?? null, duration: data.musselDuration ?? null, minutes: minutesOf(data.musselDuration), look, ghost: look ? this.ghost(look) : null, x: 0, y: 0 };
+    }
+
+    ghost(look) {
+        const ghost = document.createElement('div');
+        ghost.className = 'mussel-calendar-drag-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.textContent = look.title;
+        applyTheme(ghost, themeOf(this.element, GHOST_NAMES));
+        ghost.style.setProperty('--mc-color', look.color ?? '');
+        document.body.append(ghost);
+        return ghost;
+    }
+
+    move(x, y) {
+        const c = this.carry;
+        c.x = x;
+        c.y = y;
+        const view = viewAt(x, y);
+        if (view !== c.view) {
+            c.view?.leaveExternal();
+            c.view = view;
+            view?.enterExternal(c);
+        }
+        const placed = c.view?.moveExternal(x, y) ?? false;
+        if (c.ghost) {
+            c.ghost.style.left = `${x}px`;
+            c.ghost.style.top = `${y}px`;
+            c.ghost.hidden = placed;
+        }
+    }
+
+    drop(x, y) {
+        this.move(x, y);
+        const c = this.carry;
+        this.carry = null;
+        const placed = c.view?.dropExternal() ?? false;
+        if (c.ghost) {
+            if (placed) {
+                c.ghost.remove();
+            } else {
+                returnGhost(c.ghost, this.element, c);
+            }
+        }
+    }
+
+    cancel(back) {
+        const c = this.carry;
+        if (!c) {
+            return;
+        }
+        this.carry = null;
+        c.view?.leaveExternal();
+        if (c.ghost) {
+            if (back) {
+                returnGhost(c.ghost, this.element, c);
+            } else {
+                c.ghost.remove();
+            }
+        }
+    }
+
+    lost(view) {
+        if (this.carry?.view === view) {
+            this.carry.view = null;
+            if (this.carry.ghost) {
+                this.carry.ghost.hidden = false;
+            }
+        }
+    }
+
+    dispose() {
+        this.cancel(false);
+        this.stop?.();
+        this.element.removeEventListener('pointerdown', this.onDown);
+        this.element.removeEventListener('touchmove', this.onTouchMove, { passive: false });
+        delete this.element.dataset.attached;
     }
 }
 
@@ -885,6 +1213,13 @@ export function attach(root, dotnet, scrollHour) {
             root.dataset.attached = '';
         },
         dispose: () => calendar.dispose()
+    };
+}
+
+export function attachSource(element) {
+    const source = new DragSource(element);
+    return {
+        dispose: () => source.dispose()
     };
 }
 

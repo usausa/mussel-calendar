@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, format, isMoveKey, neighborResource, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
+import { addDays, addMonths, dropDays, format, isMoveKey, minutesOf, neighborResource, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
 
 const key = (date, name, cellIndex = 0, shiftKey = false) => targetOf({ dataset: { date }, cellIndex }, { key: name, shiftKey });
 
@@ -48,4 +48,23 @@ test('move keys are the arrows, home, end and the page keys', () => {
     }
     assert.equal(isMoveKey('a'), false);
     assert.equal(isMoveKey('Enter'), false);
+});
+
+test('the length of a drag source is read from its ticks', () => {
+    assert.equal(minutesOf('18000000000'), 30);
+    assert.equal(minutesOf('54000000000'), 90);
+    assert.equal(minutesOf('900000000'), 1.5);
+    assert.equal(minutesOf('0'), null);
+    assert.equal(minutesOf('-600000000'), null);
+    assert.equal(minutesOf('1e9'), null);
+    assert.equal(minutesOf(''), null);
+    assert.equal(minutesOf(undefined), null);
+});
+
+test('a drop on days rounds the length up to whole days', () => {
+    assert.equal(dropDays(30), 1);
+    assert.equal(dropDays(1440), 1);
+    assert.equal(dropDays(1441), 2);
+    assert.equal(dropDays(2160), 2);
+    assert.equal(dropDays(2880), 2);
 });

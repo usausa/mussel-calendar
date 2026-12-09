@@ -9,6 +9,10 @@ internal sealed class CalendarScriptBridge(MusselCalendarView view)
         RunAsync(() => view.OnSelectAsync(start, until, allDay, left, top, width, height, resource));
 
     [JSInvokable]
+    public Task OnDropAsync(string? value, string? duration, string start, bool allDay, double left, double top, double width, double height, string? resource) =>
+        RunAsync(() => view.OnDropAsync(value, duration, start, allDay, left, top, width, height, resource));
+
+    [JSInvokable]
     public Task OnItemClickAsync(string id, double left, double top, double width, double height, string? resource) =>
         RunAsync(() => view.OnItemClickAsync(id, left, top, width, height, resource));
 

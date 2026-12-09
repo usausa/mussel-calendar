@@ -8,7 +8,7 @@ body {
 .layout {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    height: 100dvh;
 }
 
 .layout-body {
@@ -37,6 +37,22 @@ body {
 
 .layout-spacer {
     flex: 1 1 auto;
+}
+
+@media (max-width: 720px) {
+    .layout-bar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .layout-bar .page-switch {
+        order: 1;
+        flex-basis: 100%;
+    }
+
+    .layout-bar .mode-switch {
+        margin-left: auto;
+    }
 }
 
 /* Render mode switch */
@@ -131,6 +147,41 @@ body {
     gap: 8px;
     font-size: 14px;
     cursor: pointer;
+}
+
+.app-tasks {
+    display: grid;
+    gap: 2px;
+}
+
+.app-task {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.app-task:hover {
+    background-color: var(--mud-palette-action-default-hover);
+}
+
+.app-task[data-armed] {
+    background-color: color-mix(in srgb, var(--mud-palette-primary) 16%, transparent);
+    box-shadow: inset 0 0 0 1px var(--mud-palette-primary);
+}
+
+.app-task-title {
+    flex: 1 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.app-task-length {
+    color: var(--mud-palette-text-secondary);
+    font-size: 12px;
 }
 
 .app-main {
@@ -229,10 +280,35 @@ body {
 @media (max-width: 720px) {
     .app {
         grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr);
     }
 
     .app-side {
+        display: contents;
+    }
+
+    .app-side > :not(.app-tasks),
+    .app-tasks > .app-heading {
         display: none;
+    }
+
+    .app-tasks {
+        grid-row: 2;
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 8px 16px;
+        border-bottom: 1px solid var(--mud-palette-lines-default);
+    }
+
+    .app-task {
+        flex: 0 0 auto;
+        max-width: 240px;
+        box-shadow: inset 0 0 0 1px var(--mud-palette-lines-default);
+    }
+
+    .app-main {
+        grid-row: 3;
     }
 
     .app-title {

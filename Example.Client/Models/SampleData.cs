@@ -18,6 +18,25 @@ public sealed class SampleCalendar
     public bool Visible { get; set; } = true;
 }
 
+public sealed class SampleTask
+{
+    public SampleTask(string id, string title, TimeSpan duration, string lengthText)
+    {
+        Id = id;
+        Title = title;
+        Duration = duration;
+        LengthText = lengthText;
+    }
+
+    public string Id { get; }
+
+    public string Title { get; }
+
+    public TimeSpan Duration { get; }
+
+    public string LengthText { get; }
+}
+
 public static class SampleData
 {
     public static IReadOnlyList<SampleCalendar> CreateCalendars() =>
@@ -25,6 +44,14 @@ public static class SampleData
         new("仕事", "#3274D9", false),
         new("個人", "#56A64B", false),
         new("祝日", "#E02F44", true)
+    ];
+
+    public static IReadOnlyList<SampleTask> CreateTasks() =>
+    [
+        new("task-1", "メールの返信", TimeSpan.FromMinutes(30), "30 分"),
+        new("task-2", "議事録の整理", TimeSpan.FromHours(1), "1 時間"),
+        new("task-3", "資料の作成", TimeSpan.FromHours(2), "2 時間"),
+        new("task-4", "出張の準備", TimeSpan.FromDays(2), "2 日")
     ];
 
     public static IEnumerable<CalendarItem> CreateItems(IReadOnlyList<SampleCalendar> calendars, DateOnly today)
