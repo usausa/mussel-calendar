@@ -19,6 +19,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private const int FallbackLanes = 3;
 
+    private const int FallbackMinutes = 60;
+
     private readonly List<MonthWeek> weeks = [];
 
     private readonly string idPrefix = $"mc-{Guid.NewGuid():N}";
@@ -583,7 +585,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private Int128 DropTicks(string? duration, bool allDay)
     {
-        var ticks = Int64.TryParse(duration, NumberStyles.None, CultureInfo.InvariantCulture, out var given) && (given > 0) ? given : (Int128)DefaultMinutes * TimeSpan.TicksPerMinute;
+        var minutes = DefaultMinutes > 0 ? DefaultMinutes : FallbackMinutes;
+        var ticks = Int64.TryParse(duration, NumberStyles.None, CultureInfo.InvariantCulture, out var given) && (given > 0) ? given : (Int128)minutes * TimeSpan.TicksPerMinute;
         return allDay ? Int128.Max((ticks + TimeSpan.TicksPerDay - 1) / TimeSpan.TicksPerDay, 1) * TimeSpan.TicksPerDay : ticks;
     }
 

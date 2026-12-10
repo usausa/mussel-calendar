@@ -68,7 +68,9 @@ public sealed partial class CalendarPage
 
     private SampleCalendar HolidayCalendar => calendars[2];
 
-    private string TaskColor => calendars[0].Color;
+    private SampleCalendar? TaskCalendar => calendars.FirstOrDefault(static x => x.Visible && !x.ReadOnly);
+
+    private string TaskColor => (TaskCalendar ?? calendars[0]).Color;
 
     private TimeSpan LocalOffset => TimeZoneInfo.Local.GetUtcOffset(Range.StartTime);
 
@@ -267,7 +269,7 @@ public sealed partial class CalendarPage
     private void OnDropped(CalendarDropEventArgs e)
     {
         var task = tasks.Find(x => String.Equals(x.Id, e.Value, StringComparison.Ordinal));
-        var calendar = e.ResourceId is { } id ? CalendarOf(id) : calendars[0];
+        var calendar = e.ResourceId is { } id ? CalendarOf(id) : TaskCalendar;
         if ((task is null) || (calendar is not { ReadOnly: false }))
         {
             return;

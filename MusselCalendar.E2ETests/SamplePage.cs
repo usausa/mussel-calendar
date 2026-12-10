@@ -109,6 +109,28 @@ public sealed class SamplePage(IBrowserContext context, IPage page) : IAsyncDisp
             """,
             names);
 
+    public async Task<long> PauseBeforeTheNextMinuteAsync()
+    {
+        var now = await page.EvaluateAsync<long>("() => Math.floor(Date.now())").ConfigureAwait(true);
+        var minute = ((now / 60_000) + 1) * 60_000;
+        if ((minute - now) < 5_000)
+        {
+            minute += 60_000;
+        }
+
+        await page.Clock.PauseAtAsync(DateTimeOffset.FromUnixTimeMilliseconds(minute - 3_000).UtcDateTime).ConfigureAwait(true);
+        return minute;
+    }
+
+    public async Task PassTheMinuteAsync(long minute)
+    {
+        await page.Clock.ResumeAsync().ConfigureAwait(true);
+        await page.Clock.FastForwardAsync(5_000).ConfigureAwait(true);
+        await page.WaitForFunctionAsync(
+            "minute => { const at = new Date(minute); const line = document.querySelector('.mussel-calendar .mc-now'); return (line !== null) && (parseFloat(line.style.top) >= (((at.getHours() * 60) + at.getMinutes()) * 0.8) - 0.01); }",
+            minute).ConfigureAwait(true);
+    }
+
     public Task CountCallsAsync(params string[] names) =>
         page.EvaluateAsync(
             """

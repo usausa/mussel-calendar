@@ -87,6 +87,34 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     }
 
     [Fact]
+    public async Task ATaskGoesToTheFirstShownCalendarThatIsNotReadOnlyAndStaysInTheListWithoutOne()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var cell = await sample.Calendar.Locator(".mc-month-cell").Nth(17).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        var (x, y) = (cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+
+        await page.GetByRole(AriaRole.Checkbox, new() { Name = "仕事", Exact = true }).UncheckAsync();
+        await sample.DropAsync(sample.Source("議事録の整理"), x, y);
+
+        var minutes = sample.Item("議事録の整理");
+        await Expect(minutes).ToHaveCountAsync(1);
+        await Expect(minutes).ToHaveAttributeAsync("style", new Regex("--mc-color: #56A64B;"));
+        await Expect(sample.Source("議事録の整理")).ToHaveCountAsync(0);
+        await Expect(sample.Source("資料の作成")).ToHaveAttributeAsync("data-mussel-color", "#56A64B");
+
+        await page.GetByRole(AriaRole.Checkbox, new() { Name = "個人", Exact = true }).UncheckAsync();
+        await sample.CountCallsAsync("OnDropAsync");
+        await sample.DropAsync(sample.Source("資料の作成"), x, y);
+        await page.WaitForFunctionAsync("() => window.answered === 1");
+
+        await page.GetByRole(AriaRole.Checkbox, new() { Name = "個人", Exact = true }).CheckAsync();
+        await Expect(minutes).ToHaveCountAsync(1);
+        await Expect(sample.Item("資料の作成")).ToHaveCountAsync(0);
+        await Expect(sample.Source("資料の作成")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
     public async Task AReadOnlyViewAndTheYearDoNotTakeATask()
     {
         var sample = await OpenAsync("server");
@@ -134,6 +162,32 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
         Assert.InRange(preview.X, cell.X - 1, cell.X + 1);
         Assert.InRange(preview.Y, cell.Y - 1, cell.Y + 1);
+        await Expect(sample.Source("資料の作成")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task ThePreviewOfADropOnTheTimeGridStaysOverTheNextMinuteAndTheViewTakesNoOtherTask()
+    {
+        var sample = await OpenAsync("wasm", clock: true);
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var today = sample.Calendar.Locator(".mc-column:has(.mc-now)");
+        await Expect(today).ToBeVisibleAsync();
+        var box = await today.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var other = await sample.Calendar.Locator(".mc-column:not(:has(.mc-now))").First.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        await sample.HoldCallsAsync("OnDropAsync");
+        var minute = await sample.PauseBeforeTheNextMinuteAsync();
+
+        await sample.DropAsync(sample.Source("資料の作成"), box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 10);
+        Assert.Equal(1, await page.EvaluateAsync<int>("() => window.held.length"));
+        var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        await sample.PassTheMinuteAsync(minute);
+
+        await AssertThePreviewStaysAsync(sample, preview);
+        await sample.LiftAsync(sample.Source("メールの返信"), other.X + (other.Width / 2), other.Y + (10 * HourHeight) + 10);
+        await AssertThePreviewStaysAsync(sample, preview);
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
         await Expect(sample.Source("資料の作成")).ToHaveCountAsync(1);
     }
 
@@ -300,6 +354,29 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     }
 
     [Fact]
+    public async Task ASourceWithoutDurationHasAPreviewOfAnHourWhereDefaultMinutesIsNegative()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var source = sample.Source("資料の作成");
+        await source.EvaluateAsync("(element) => element.removeAttribute('data-mussel-duration')");
+        await sample.Calendar.EvaluateAsync("(root) => { root.dataset.defaultMinutes = '-30'; }");
+
+        await sample.LiftAsync(source, box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 10);
+
+        await Expect(sample.Previews).ToHaveCountAsync(1);
+        var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        Assert.InRange(preview.Y, box.Y + (10 * HourHeight) - 1, box.Y + (10 * HourHeight) + 1);
+        Assert.InRange(preview.Height, HourHeight - 1, HourHeight + 1);
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+    }
+
+    [Fact]
     public async Task ATouchLiftsATaskOnlyAfterALongPress()
     {
         var sample = await OpenTouchAsync();
@@ -420,6 +497,14 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         Assert.InRange(taken.Height, view.Height + row.Height - 1, view.Height + row.Height + 1);
     }
 
+    private static async Task AssertThePreviewStaysAsync(SamplePage sample, LocatorBoundingBoxResult at)
+    {
+        Assert.Equal(1, await sample.Previews.CountAsync().ConfigureAwait(true));
+        var box = await sample.Previews.BoundingBoxAsync().ConfigureAwait(true) ?? throw new InvalidOperationException("The preview is not shown.");
+        Assert.InRange(box.X, at.X - 1, at.X + 1);
+        Assert.InRange(box.Y, at.Y - 1, at.Y + 1);
+    }
+
     private static async Task RecordFlightsAsync(IPage page) =>
         await page.EvaluateAsync(
             """
@@ -437,8 +522,8 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
             }
             """).ConfigureAwait(true);
 
-    private async Task<SamplePage> OpenAsync(string mode, bool touch = false) =>
-        opened = await app.OpenAsync(string.Empty, mode, touch).ConfigureAwait(true);
+    private async Task<SamplePage> OpenAsync(string mode, bool touch = false, bool clock = false) =>
+        opened = await app.OpenAsync(string.Empty, mode, touch, clock).ConfigureAwait(true);
 
     private async Task<SamplePage> OpenTouchAsync()
     {

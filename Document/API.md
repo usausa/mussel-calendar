@@ -16,7 +16,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
 | `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid |
-| `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, of an all-day item dropped on the time grid, and of a drag source without `Duration` |
+| `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, of an all-day item dropped on the time grid, and of a drag source without `Duration`; zero or negative is taken as `60` |
 | `HourHeight` | `int` | `48` | Pixels of an hour |
 | `ScrollHour` | `int` | `8` | The hour at the top when the time grid appears |
 | `MonthLanes` | `int` | `0` | Lanes of a month cell; `0` fits them to the row height. When a day has more items, the last lane shows how many are hidden |

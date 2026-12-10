@@ -1477,6 +1477,25 @@ public sealed class MusselCalendarViewTests : BunitContext
         Assert.Equal(new DateTime(2026, 11, 13, 0, 15, 0), drops[2].End);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-30)]
+    public async Task ADropWithoutALengthTakesAnHourWhenDefaultMinutesIsZeroOrNegative(int minutes)
+    {
+        var drops = new List<CalendarDropEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.DefaultMinutes, minutes)
+            .Add(static p => p.Dropped, drops.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        await cut.InvokeAsync(() => bridge.OnDropAsync("task", null, "2026-11-12T09:00:00", false, 0, 0, 0, 0, null));
+        await cut.InvokeAsync(() => bridge.OnDropAsync("task", "0", "2026-11-12T09:00:00", false, 0, 0, 0, 0, null));
+        await cut.InvokeAsync(() => bridge.OnDropAsync("task", null, "2026-11-12T00:00:00", true, 0, 0, 0, 0, null));
+
+        Assert.Equal([new DateTime(2026, 11, 12, 10, 0, 0), new DateTime(2026, 11, 12, 10, 0, 0), new DateTime(2026, 11, 13)], drops.Select(static x => x.End));
+    }
+
     [Fact]
     public async Task ADropOnDaysRoundsTheLengthUpToWholeDays()
     {

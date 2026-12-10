@@ -43,6 +43,8 @@ export const targetOf = (cell, e) => {
 export const isMoveKey = (key) => MOVE_KEYS.includes(key);
 export const minutesOf = (ticks) => (/^\d+$/.test(ticks ?? '') && (Number(ticks) > 0) ? Number(ticks) / TICKS_PER_MINUTE : null);
 export const dropDays = (minutes) => Math.max(Math.ceil(minutes / 1440), 1);
+const isNowLine = (node) => node.classList?.contains('mc-now') === true;
+export const movesOnlyTheNowLine = (records) => records.every((r) => r.type === 'childList' ? [...r.addedNodes, ...r.removedNodes].every(isNowLine) : isNowLine(r.target));
 export const neighborResource = (ids, current, step) => {
     const index = ids.indexOf(current);
     const next = index < 0 ? -1 : index + step;
@@ -163,7 +165,8 @@ class Calendar {
     }
 
     get defaultMinutes() {
-        return Number(this.root.dataset.defaultMinutes) || 60;
+        const minutes = Number(this.root.dataset.defaultMinutes);
+        return minutes > 0 ? minutes : 60;
     }
 
     get readOnly() {
@@ -877,7 +880,11 @@ class Calendar {
                 element?.focus({ preventScroll: true });
             }
         };
-        state.observer = new MutationObserver(end);
+        state.observer = new MutationObserver((records) => {
+            if (!movesOnlyTheNowLine(records)) {
+                end();
+            }
+        });
         state.observer.observe(this.root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-start', 'data-end'] });
         limited(call, end).then(end, end);
     }

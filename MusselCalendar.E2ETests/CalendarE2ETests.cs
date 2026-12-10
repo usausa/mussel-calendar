@@ -463,6 +463,35 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task AMoveOnTheTimeGridKeepsItsPreviewOverTheNextMinuteUntilItsAnswer()
+    {
+        var sample = await OpenAsync("wasm", clock: true);
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        await lunch.EvaluateAsync("element => element.scrollIntoView({ block: 'center' })");
+        var hour = await sample.Calendar.Locator(".mc-column").First.EvaluateAsync<float>("column => column.getBoundingClientRect().height / 24");
+        var box = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+        var (x, y) = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await sample.HoldCallsAsync("OnMoveAsync");
+        var minute = await sample.PauseBeforeTheNextMinuteAsync();
+
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, y + hour, new() { Steps = 5 });
+        await page.Mouse.UpAsync();
+        Assert.Equal(1, await page.EvaluateAsync<int>("() => window.held.length"));
+        var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        await sample.PassTheMinuteAsync(minute);
+
+        Assert.Equal(1, await sample.Previews.CountAsync());
+        var after = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        Assert.InRange(after.Y, preview.Y - 1, preview.Y + 1);
+        await Expect(lunch).ToHaveClassAsync(new Regex(@"\bmc-dragging\b"));
+    }
+
+    [Fact]
     public async Task HiddenWeekendsLeaveTheirColumnsAndTheKeysStepOverThem()
     {
         var sample = await OpenAsync("server");
