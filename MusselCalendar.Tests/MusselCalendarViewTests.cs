@@ -1496,6 +1496,37 @@ public sealed class MusselCalendarViewTests : BunitContext
         Assert.Equal([new DateTime(2026, 11, 12, 10, 0, 0), new DateTime(2026, 11, 12, 10, 0, 0), new DateTime(2026, 11, 13)], drops.Select(static x => x.End));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-48)]
+    public void AnHourTakes48PixelsWhenHourHeightIsZeroOrNegative(int height)
+    {
+        CalendarItem[] items = [Item("a", 10, 11)];
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items)
+            .Add(static p => p.HourHeight, height));
+
+        Assert.Equal("--mussel-calendar-hour-height: 48px", cut.Find("div").GetAttribute("style"));
+        Assert.Equal("top: 48px", cut.FindAll(".mc-time")[0].GetAttribute("style"));
+        Assert.StartsWith("top: 480px; height: 48px;", cut.Find(".mc-event").GetAttribute("style"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-30)]
+    public void AShortItemTakesFifteenMinutesWhenSlotMinutesIsZeroOrNegative(int minutes)
+    {
+        CalendarItem[] items = [Item("a", 10, 10.05)];
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, items)
+            .Add(static p => p.HourHeight, 120)
+            .Add(static p => p.SlotMinutes, minutes));
+
+        Assert.StartsWith("top: 1200px; height: 30px;", cut.Find(".mc-event").GetAttribute("style"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ADropOnDaysRoundsTheLengthUpToWholeDays()
     {

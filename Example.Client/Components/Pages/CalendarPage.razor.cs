@@ -68,7 +68,9 @@ public sealed partial class CalendarPage
 
     private SampleCalendar HolidayCalendar => calendars[2];
 
-    private SampleCalendar? TaskCalendar => calendars.FirstOrDefault(static x => x.Visible && !x.ReadOnly);
+    private IEnumerable<SampleCalendar> ShownWritableCalendars => calendars.Where(static x => x.Visible && !x.ReadOnly);
+
+    private SampleCalendar? TaskCalendar => ShownWritableCalendars.FirstOrDefault();
 
     private string TaskColor => (TaskCalendar ?? calendars[0]).Color;
 
@@ -135,8 +137,6 @@ public sealed partial class CalendarPage
                 holidays.Add(DateOnly.FromDateTime(item.Start));
             }
         }
-
-        draftCalendar = calendars[0];
     }
 
     private CalendarDayMark? MarkOf(DateOnly day)
@@ -206,6 +206,10 @@ public sealed partial class CalendarPage
         {
             draftCalendar = calendar;
         }
+        else if (draftCalendar is not { Visible: true, ReadOnly: false })
+        {
+            draftCalendar = TaskCalendar;
+        }
     }
 
     private void OnDraftKeyDown(KeyboardEventArgs e)
@@ -222,12 +226,11 @@ public sealed partial class CalendarPage
 
     private void SaveDraft()
     {
-        if (draft is null)
+        if ((draft is null) || (draftCalendar is not { } calendar))
         {
             return;
         }
 
-        var calendar = draftCalendar ?? calendars[0];
         var item = new CalendarItem
         {
             Id = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture),

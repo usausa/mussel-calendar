@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, dropDays, format, isMoveKey, minutesOf, movesOnlyTheNowLine, neighborResource, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
+import { addDays, addMonths, changesAnItem, dropDays, format, isMoveKey, minutesOf, neighborResource, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
 
 const key = (date, name, cellIndex = 0, shiftKey = false) => targetOf({ dataset: { date }, cellIndex }, { key: name, shiftKey });
 
@@ -69,13 +69,21 @@ test('a drop on days rounds the length up to whole days', () => {
     assert.equal(dropDays(2880), 2);
 });
 
-test('changes of the now line alone do not end the wait for an answer', () => {
-    const element = (name) => ({ classList: { contains: (c) => c === name } });
-    const line = element('mc-now');
-    const item = element('mc-event');
-    assert.equal(movesOnlyTheNowLine([{ type: 'attributes', target: line }]), true);
-    assert.equal(movesOnlyTheNowLine([{ type: 'childList', target: item, addedNodes: [], removedNodes: [line] }, { type: 'childList', target: item, addedNodes: [line], removedNodes: [] }]), true);
-    assert.equal(movesOnlyTheNowLine([{ type: 'attributes', target: line }, { type: 'attributes', target: item }]), false);
-    assert.equal(movesOnlyTheNowLine([{ type: 'childList', target: item, addedNodes: [item], removedNodes: [] }]), false);
-    assert.equal(movesOnlyTheNowLine([{ type: 'childList', target: item, addedNodes: [{}], removedNodes: [line] }]), false);
+test('only changes of items end the wait for an answer', () => {
+    const element = ({ item = false, inItem = item, holdsItem = false } = {}) => ({ matches: () => item, closest: () => (inItem ? {} : null), querySelector: () => (holdsItem ? {} : null) });
+    const column = element({ holdsItem: true });
+    const line = element();
+    const date = element();
+    const item = element({ item: true });
+    const title = element({ inItem: true });
+    const text = {};
+    assert.equal(changesAnItem([{ type: 'attributes', target: line }]), false);
+    assert.equal(changesAnItem([{ type: 'childList', target: column, addedNodes: [], removedNodes: [line] }, { type: 'childList', target: column, addedNodes: [line], removedNodes: [] }]), false);
+    assert.equal(changesAnItem([{ type: 'childList', target: column, addedNodes: [], removedNodes: [line] }, { type: 'childList', target: column, addedNodes: [line], removedNodes: [] }, { type: 'attributes', target: date }]), false);
+    assert.equal(changesAnItem([{ type: 'childList', target: date, addedNodes: [text], removedNodes: [text] }]), false);
+    assert.equal(changesAnItem([{ type: 'attributes', target: line }, { type: 'attributes', target: item }]), true);
+    assert.equal(changesAnItem([{ type: 'attributes', target: date }, { type: 'attributes', target: title }]), true);
+    assert.equal(changesAnItem([{ type: 'childList', target: column, addedNodes: [item], removedNodes: [] }]), true);
+    assert.equal(changesAnItem([{ type: 'childList', target: element(), addedNodes: [], removedNodes: [column] }]), true);
+    assert.equal(changesAnItem([{ type: 'childList', target: item, addedNodes: [text], removedNodes: [] }]), true);
 });

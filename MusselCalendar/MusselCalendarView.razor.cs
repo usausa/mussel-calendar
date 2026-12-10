@@ -21,6 +21,10 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private const int FallbackMinutes = 60;
 
+    private const int FallbackSlotMinutes = 15;
+
+    private const int FallbackHourHeight = 48;
+
     private readonly List<MonthWeek> weeks = [];
 
     private readonly string idPrefix = $"mc-{Guid.NewGuid():N}";
@@ -207,6 +211,10 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private DateTime Now => Clock.GetLocalNow().DateTime;
 
+    private int Slot => SlotMinutes > 0 ? SlotMinutes : FallbackSlotMinutes;
+
+    private int PixelsPerHour => HourHeight > 0 ? HourHeight : FallbackHourHeight;
+
     private bool FitsLanes => MonthLanes <= 0;
 
     private int Lanes => FitsLanes ? fittedLanes : MonthLanes;
@@ -237,7 +245,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     {
         get
         {
-            var style = String.Create(CultureInfo.InvariantCulture, $"--mussel-calendar-hour-height: {HourHeight}px");
+            var style = String.Create(CultureInfo.InvariantCulture, $"--mussel-calendar-hour-height: {PixelsPerHour}px");
             return AdditionalAttributes?.GetValueOrDefault("style") is { } extra ? $"{style}; {extra}" : style;
         }
     }
@@ -285,7 +293,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
                 allDayBars = HasResources
                     ? CalendarLayout.BuildResourceBars([.. Items.Where(CalendarLayout.InAllDayLane)], shownDays, Resources, out allDayLanes)
                     : CalendarLayout.BuildBars(Items.Where(CalendarLayout.InAllDayLane), shownDays, out allDayLanes);
-                timed = CalendarLayout.BuildTimed(Items, columns, SlotMinutes, OverlapMode);
+                timed = CalendarLayout.BuildTimed(Items, columns, Slot, OverlapMode);
                 break;
         }
     }
@@ -789,14 +797,14 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string EventClass(TimedSegment segment) => IsShort(segment) ? "mc-event mc-short" : "mc-event";
 
-    private bool IsShort(TimedSegment segment) => (segment.EndMinute - segment.StartMinute) * HourHeight / 60.0 < ShortHeight;
+    private bool IsShort(TimedSegment segment) => (segment.EndMinute - segment.StartMinute) * PixelsPerHour / 60.0 < ShortHeight;
 
     private bool ShowsLocation(TimedSegment segment) => !String.IsNullOrEmpty(segment.Item.Location) && !IsShort(segment);
 
     private string EventStyle(TimedSegment segment, CalendarResource? resource)
     {
-        var top = segment.StartMinute * HourHeight / 60.0;
-        var height = Math.Max((segment.EndMinute - segment.StartMinute) * HourHeight / 60.0, 14);
+        var top = segment.StartMinute * PixelsPerHour / 60.0;
+        var height = Math.Max((segment.EndMinute - segment.StartMinute) * PixelsPerHour / 60.0, 14);
         var left = segment.Left * 100;
         var width = segment.Width * 100;
         return String.Create(
@@ -804,5 +812,5 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             $"top: {top:0.##}px; height: {height:0.##}px; left: calc({left:0.##}% + 1px); width: calc({width:0.##}% - 4px); z-index: {segment.Layer + 1}; {ColorStyle(segment.Item, resource)}");
     }
 
-    private string NowTop() => (Now.TimeOfDay.TotalMinutes * HourHeight / 60.0).ToString("0.##", CultureInfo.InvariantCulture);
+    private string NowTop() => (Now.TimeOfDay.TotalMinutes * PixelsPerHour / 60.0).ToString("0.##", CultureInfo.InvariantCulture);
 }

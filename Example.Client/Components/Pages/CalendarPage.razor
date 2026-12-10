@@ -117,7 +117,7 @@
         <MudTextField T="string" @bind-Value="draftTitle" Label="タイトルを追加" AutoFocus="true" Immediate="true" OnKeyDown="OnDraftKeyDown" />
         <div class="app-popup-text">@RangeText(draft.Start, draft.End, draft.AllDay)</div>
         <div class="app-choice">
-            @foreach (var calendar in calendars.Where(static x => !x.ReadOnly))
+            @foreach (var calendar in ShownWritableCalendars)
             {
                 <label class="app-calendar">
                     <input type="radio" name="draft-calendar" checked="@(draftCalendar == calendar)" style="accent-color: @calendar.Color" @onchange="() => draftCalendar = calendar" />

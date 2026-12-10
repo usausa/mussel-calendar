@@ -157,6 +157,22 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [Fact]
+    public async Task AClickOnTheTimeGridTakesTheDefaultStepAndHourWhereTheyAreNegative()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        await sample.Calendar.EvaluateAsync("(root) => { root.dataset.slot = '-30'; root.dataset.hourHeight = '-48'; }");
+
+        await page.Mouse.ClickAsync(box.X + (box.Width / 2), box.Y + (box.Height * 61 / 144));
+
+        await Expect(page.Locator(".app-popup-text")).ToHaveTextAsync(new Regex(" 10:00 – 11:00$"));
+    }
+
+    [Fact]
     public async Task AnItemMovedInTheTimeGridKeepsItsLength()
     {
         var sample = await OpenAsync("server");
@@ -789,6 +805,40 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await page.Mouse.ClickAsync(column.X + (column.Width / 2), item.Y + item.Height + 60);
 
         await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "個人" })).ToBeCheckedAsync();
+    }
+
+    [Fact]
+    public async Task ADraftGoesToTheFirstShownCalendarThatIsNotReadOnlyAndOffersOnlyThose()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var cell = sample.Calendar.Locator(".mc-allday-cell").First;
+        await Expect(cell).ToBeVisibleAsync();
+        var choices = page.Locator("input[name='draft-calendar']");
+        var title = page.GetByLabel("タイトルを追加");
+        var save = page.GetByRole(AriaRole.Button, new() { Name = "保存", Exact = true });
+
+        await page.GetByRole(AriaRole.Checkbox, new() { Name = "仕事", Exact = true }).UncheckAsync();
+        await cell.ClickAsync();
+        await Expect(choices).ToHaveCountAsync(1);
+        await Expect(page.GetByRole(AriaRole.Radio, new() { Name = "個人", Exact = true })).ToBeCheckedAsync();
+        await title.FillAsync("下書きの予定");
+        await save.ClickAsync();
+        await Expect(sample.Item("下書きの予定")).ToHaveAttributeAsync("style", new Regex("--mc-color: #56A64B;"));
+
+        await page.GetByRole(AriaRole.Checkbox, new() { Name = "個人", Exact = true }).UncheckAsync();
+        await cell.ClickAsync();
+        await Expect(title).ToBeVisibleAsync();
+        await Expect(choices).ToHaveCountAsync(0);
+        await title.FillAsync("入れる所のない予定");
+        await save.ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "キャンセル", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Checkbox, new() { Name = "仕事", Exact = true }).CheckAsync();
+        await page.GetByRole(AriaRole.Checkbox, new() { Name = "個人", Exact = true }).CheckAsync();
+
+        await Expect(sample.Item("下書きの予定")).ToHaveCountAsync(1);
+        await Expect(sample.Item("入れる所のない予定")).ToHaveCountAsync(0);
     }
 
     private static async Task DragAsync(SamplePage sample, ILocator item, ILocator target, float offset)

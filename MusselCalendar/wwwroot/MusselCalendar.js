@@ -43,8 +43,9 @@ export const targetOf = (cell, e) => {
 export const isMoveKey = (key) => MOVE_KEYS.includes(key);
 export const minutesOf = (ticks) => (/^\d+$/.test(ticks ?? '') && (Number(ticks) > 0) ? Number(ticks) / TICKS_PER_MINUTE : null);
 export const dropDays = (minutes) => Math.max(Math.ceil(minutes / 1440), 1);
-const isNowLine = (node) => node.classList?.contains('mc-now') === true;
-export const movesOnlyTheNowLine = (records) => records.every((r) => r.type === 'childList' ? [...r.addedNodes, ...r.removedNodes].every(isNowLine) : isNowLine(r.target));
+const ITEM_SELECTOR = '[data-id]';
+const holdsAnItem = (node) => !!(node.matches?.(ITEM_SELECTOR) || node.querySelector?.(ITEM_SELECTOR));
+export const changesAnItem = (records) => records.some((r) => (r.target.closest(ITEM_SELECTOR) !== null) || ((r.type === 'childList') && [...r.addedNodes, ...r.removedNodes].some(holdsAnItem)));
 export const neighborResource = (ids, current, step) => {
     const index = ids.indexOf(current);
     const next = index < 0 ? -1 : index + step;
@@ -157,11 +158,13 @@ class Calendar {
     }
 
     get slot() {
-        return Number(this.root.dataset.slot) || 15;
+        const minutes = Number(this.root.dataset.slot);
+        return minutes > 0 ? minutes : 15;
     }
 
     get hourHeight() {
-        return Number(this.root.dataset.hourHeight) || 48;
+        const height = Number(this.root.dataset.hourHeight);
+        return height > 0 ? height : 48;
     }
 
     get defaultMinutes() {
@@ -881,7 +884,7 @@ class Calendar {
             }
         };
         state.observer = new MutationObserver((records) => {
-            if (!movesOnlyTheNowLine(records)) {
+            if (changesAnItem(records)) {
                 end();
             }
         });

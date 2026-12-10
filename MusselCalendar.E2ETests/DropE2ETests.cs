@@ -192,6 +192,35 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     }
 
     [Fact]
+    public async Task ThePreviewOfADropOnTheTimeGridStaysWhenADateWithAColorBecomesToday()
+    {
+        var sample = await OpenAsync("wasm", clock: true);
+        var page = sample.Page;
+        var today = DateTime.Today;
+        var holiday = today.AddDays(8 - (int)today.DayOfWeek);
+        await sample.ShowAsync("週");
+        await page.GetByRole(AriaRole.Button, new() { Name = "次へ" }).ClickAsync();
+        var column = sample.Calendar.Locator($".mc-column[data-date=\"{holiday.AddDays(1):yyyy-MM-dd}\"]");
+        await Expect(column).ToBeVisibleAsync();
+        var date = sample.Calendar.Locator(".mc-day-head .mc-date").Nth(1);
+        await Expect(date).ToHaveAttributeAsync("style", "color: #d93025");
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        await sample.HoldCallsAsync("OnDropAsync");
+        await page.Clock.PauseAtAsync(holiday.AddSeconds(-58).ToUniversalTime());
+        await page.Clock.RunForAsync(54_000);
+        await Expect(sample.Calendar.Locator($".mc-column[data-date=\"{holiday.AddDays(-1):yyyy-MM-dd}\"] .mc-now")).ToHaveCountAsync(1);
+
+        await sample.DropAsync(sample.Source("資料の作成"), box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 10);
+        Assert.Equal(1, await page.EvaluateAsync<int>("() => window.held.length"));
+        var preview = await sample.Previews.BoundingBoxAsync() ?? throw new InvalidOperationException("The preview is not shown.");
+        await page.Clock.RunForAsync(10_000);
+
+        await Expect(date).ToHaveAttributeAsync("aria-current", "date");
+        await Expect(date).Not.ToHaveAttributeAsync("style", new Regex("."));
+        await AssertThePreviewStaysAsync(sample, preview);
+    }
+
+    [Fact]
     public async Task OnTheTimeGridThePreviewLooksLikeTheItemItBecomesAndOnDaysItIsARange()
     {
         var sample = await OpenAsync("server");

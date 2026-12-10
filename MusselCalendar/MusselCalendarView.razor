@@ -187,10 +187,10 @@
                 <div class="mc-times">
                     @for (var hour = 1; hour < 24; hour++)
                     {
-                        <div class="mc-time" style="top: @(hour * HourHeight)px">@HourText(hour)</div>
+                        <div class="mc-time" style="top: @(hour * PixelsPerHour)px">@HourText(hour)</div>
                         @if (IsDual)
                         {
-                            <div class="mc-time mc-secondary" style="top: @(hour * HourHeight)px">@SecondaryHourText(hour)</div>
+                            <div class="mc-time mc-secondary" style="top: @(hour * PixelsPerHour)px">@SecondaryHourText(hour)</div>
                         }
                     }
                 </div>
