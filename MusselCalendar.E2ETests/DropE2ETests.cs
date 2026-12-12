@@ -356,6 +356,29 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     }
 
     [Fact]
+    public async Task AMoveWithoutTheButtonCancelsADragAndTheNextReleasePlacesNothing()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var source = sample.Source("資料の作成");
+        var cell = await sample.Calendar.Locator(".mc-month-cell").Nth(17).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        var other = await sample.Calendar.Locator(".mc-month-cell").Nth(19).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        var (x, y) = (other.X + (other.Width / 2), other.Y + (other.Height / 2));
+        await sample.CountCallsAsync("OnDropAsync");
+        await page.EvaluateAsync("() => window.addEventListener('pointerdown', (e) => { window.pointer = e.pointerId; }, { capture: true, once: true })");
+
+        await sample.LiftAsync(source, cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+        await Expect(sample.Previews).ToHaveCountAsync(1);
+        await page.EvaluateAsync("([x, y]) => window.dispatchEvent(new PointerEvent('pointermove', { pointerId: window.pointer, pointerType: 'mouse', buttons: 0, clientX: x, clientY: y }))", new double[] { x, y });
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.UpAsync();
+        Assert.Equal(0, await page.EvaluateAsync<int>("() => window.sent.length"));
+        await Expect(source).ToHaveCountAsync(1);
+    }
+
+    [Fact]
     public async Task ASourceWithoutATitleHasNoGhostAndARangeOnTheTimeGrid()
     {
         var sample = await OpenAsync("server");

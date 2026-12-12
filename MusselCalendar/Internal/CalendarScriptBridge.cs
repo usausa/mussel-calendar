@@ -55,5 +55,8 @@ internal sealed class CalendarScriptBridge(MusselCalendarView view)
     [JSInvokable]
     public Task OnMoreClickAsync(string date, double left, double top, double width, double height) => RunAsync(() => view.OnMoreClickAsync(date, left, top, width, height));
 
+    [JSInvokable]
+    public Task OnScheduleEndAsync() => RunAsync(view.OnScheduleEndAsync);
+
     private Task RunAsync(Func<Task> operation) => view.IsDisposed ? Task.CompletedTask : view.ReportAsync(operation());
 }

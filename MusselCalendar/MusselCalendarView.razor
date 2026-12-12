@@ -55,7 +55,7 @@
     }
     else if (View == CalendarViewKind.Schedule)
     {
-        <div class="mc-schedule" @key="range">
+        <div class="mc-schedule" @key="range.Start" data-more="@ScheduleMoreText">
             @if (schedule.Count == 0)
             {
                 <div class="mc-schedule-empty">@EmptyText</div>
@@ -202,6 +202,10 @@
                         var resource = columns[i].Resource;
                         var mark = DayMark?.Invoke(day);
                         <div class="@ColumnClass(mark)" style="@WorkStyle(mark)" data-date="@IsoDate(day)" data-resource="@resource?.Id">
+                            @if (ShowScrollMarks)
+                            {
+                                <div class="mc-mark mc-mark-up"></div>
+                            }
                             @foreach (var segment in timed)
                             {
                                 if (segment.Day != index)
@@ -225,6 +229,10 @@
                             @if (day == today)
                             {
                                 <div class="mc-now" style="top: @NowTop()px"></div>
+                            }
+                            @if (ShowScrollMarks)
+                            {
+                                <div class="mc-mark mc-mark-down"></div>
                             }
                         </div>
                     }

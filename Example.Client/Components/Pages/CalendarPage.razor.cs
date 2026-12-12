@@ -47,6 +47,10 @@ public sealed partial class CalendarPage
 
     private bool workHours;
 
+    private bool scrollMarks;
+
+    private CalendarRange? scheduleRange;
+
     private CalendarSelectEventArgs? draft;
 
     private string draftTitle = string.Empty;
@@ -59,7 +63,8 @@ public sealed partial class CalendarPage
 
     private IReadOnlyCollection<DayOfWeek> HiddenDays => weekendHidden ? Weekend : [];
 
-    private CalendarRange Range => CalendarRange.Of(view, date, firstDayOfWeek, DayCount, HiddenDays);
+    private CalendarRange Range =>
+        (view == CalendarViewKind.Schedule) && (scheduleRange is { } extended) ? extended : CalendarRange.Of(view, date, firstDayOfWeek, DayCount, HiddenDays);
 
     private List<CalendarItem> VisibleItems => [.. items.Where(x => x.ResourceIds.Any(id => CalendarOf(id)?.Visible == true))];
 
@@ -154,9 +159,24 @@ public sealed partial class CalendarPage
         return workHours ? WorkDay : null;
     }
 
-    private void GoToday() => date = DateOnly.FromDateTime(DateTime.Today);
+    private void Show(CalendarViewKind kind, DateOnly day)
+    {
+        if ((kind != view) || (day != date))
+        {
+            scheduleRange = null;
+        }
 
-    private void Move(int direction) => date = CalendarRange.Move(view, date, direction, DayCount, HiddenDays);
+        view = kind;
+        date = day;
+    }
+
+    private void ShowView(CalendarViewKind kind) => Show(kind, date);
+
+    private void GoTo(DateOnly day) => Show(view, day);
+
+    private void GoToday() => GoTo(DateOnly.FromDateTime(DateTime.Today));
+
+    private void Move(int direction) => GoTo(CalendarRange.Move(view, date, direction, DayCount, HiddenDays));
 
     private void OnFirstDayChanged(ChangeEventArgs e) =>
         firstDayOfWeek = (DayOfWeek)Int32.Parse((string)e.Value!, CultureInfo.InvariantCulture);
@@ -176,17 +196,13 @@ public sealed partial class CalendarPage
 
     private void OnWorkHoursChanged(ChangeEventArgs e) => workHours = (string?)e.Value == "1";
 
-    private void OnDayClicked(DateOnly day)
-    {
-        view = CalendarViewKind.Day;
-        date = day;
-    }
+    private void OnScrollMarksChanged(ChangeEventArgs e) => scrollMarks = (string?)e.Value == "1";
 
-    private void OnMonthClicked(DateOnly first)
-    {
-        view = CalendarViewKind.Month;
-        date = first;
-    }
+    private void OnScheduleExtended(CalendarRange range) => scheduleRange = range;
+
+    private void OnDayClicked(DateOnly day) => Show(CalendarViewKind.Day, day);
+
+    private void OnMonthClicked(DateOnly first) => Show(CalendarViewKind.Month, first);
 
     private void CreateNow()
     {

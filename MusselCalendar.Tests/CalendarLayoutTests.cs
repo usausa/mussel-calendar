@@ -163,6 +163,30 @@ public sealed class CalendarLayoutTests
             counts.OrderBy(static x => x.Key).Select(static x => (x.Key, x.Value)));
     }
 
+    [Fact]
+    public void ScheduleClipsItemsToTheRangeAndKeepsTheOrderOfEachDay()
+    {
+        var range = new CalendarRange(Monday, Monday.AddDays(3));
+        CalendarItem[] items =
+        [
+            Timed("late", Monday.AddDays(1), 15, 16),
+            AllDay("trip", Monday.AddDays(-2), 10),
+            Timed("early", Monday.AddDays(1), 9, 10),
+            Timed("same", Monday.AddDays(1), 9, 11),
+            Timed("overnight", Monday, 22, 26),
+            AllDay("holiday", Monday.AddDays(1), 1),
+            Timed("night", Monday.AddDays(2), 22, 26),
+            Timed("after", Monday.AddDays(3), 9, 10)
+        ];
+
+        var schedule = CalendarLayout.BuildSchedule(items, range);
+
+        Assert.Equal([Monday, Monday.AddDays(1), Monday.AddDays(2)], schedule.Select(static x => x.Date));
+        Assert.Equal(["trip", "overnight"], schedule[0].Items.Select(static x => x.Id));
+        Assert.Equal(["trip", "holiday", "overnight", "early", "same", "late"], schedule[1].Items.Select(static x => x.Id));
+        Assert.Equal(["trip", "night"], schedule[2].Items.Select(static x => x.Id));
+    }
+
     private static (double Left, double Width) Position(IEnumerable<TimedSegment> segments, string id)
     {
         var segment = segments.Single(x => x.Item.Id == id);

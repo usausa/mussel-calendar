@@ -86,18 +86,24 @@ internal static class CalendarLayout
 
     public static List<ScheduleDay> BuildSchedule(IReadOnlyList<CalendarItem> items, CalendarRange range)
     {
-        var result = new List<ScheduleDay>();
-        for (var day = range.Start; day < range.End; day = day.AddDays(1))
+        var days = new List<CalendarItem>?[range.Days];
+        foreach (var item in items)
         {
-            var current = day;
-            var found = items
-                .Where(x => (FirstDay(x) <= current) && (current < EndDay(x)))
-                .OrderBy(x => !CoversDay(x, current))
-                .ThenBy(static x => x.Start)
-                .ToList();
-            if (found.Count > 0)
+            var first = FirstDay(item);
+            var end = EndDay(item);
+            for (var day = first < range.Start ? range.Start : first; (day < end) && (day < range.End); day = day.AddDays(1))
             {
-                result.Add(new ScheduleDay(current, found));
+                (days[day.DayNumber - range.Start.DayNumber] ??= []).Add(item);
+            }
+        }
+
+        var result = new List<ScheduleDay>();
+        for (var i = 0; i < days.Length; i++)
+        {
+            if (days[i] is { } found)
+            {
+                var day = range.Start.AddDays(i);
+                result.Add(new ScheduleDay(day, [.. found.OrderBy(x => !CoversDay(x, day)).ThenBy(static x => x.Start)]));
             }
         }
 

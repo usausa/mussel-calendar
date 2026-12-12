@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, changesAnItem, dropDays, format, isMoveKey, minutesOf, neighborResource, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
+import { addDays, addMonths, changesAnItem, dropDays, format, isMoveKey, minutesOf, nearestOutside, needsMore, neighborResource, outsideOf, revealOf, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
 
 const key = (date, name, cellIndex = 0, shiftKey = false) => targetOf({ dataset: { date }, cellIndex }, { key: name, shiftKey });
 
@@ -86,4 +86,39 @@ test('only changes of items end the wait for an answer', () => {
     assert.equal(changesAnItem([{ type: 'childList', target: column, addedNodes: [item], removedNodes: [] }]), true);
     assert.equal(changesAnItem([{ type: 'childList', target: element(), addedNodes: [], removedNodes: [column] }]), true);
     assert.equal(changesAnItem([{ type: 'childList', target: item, addedNodes: [text], removedNodes: [] }]), true);
+});
+
+test('only items wholly outside the view are counted above or below it', () => {
+    const spans = [[0, 96], [300, 376], [370, 420], [500, 560], [857, 900], [912, 984], [1056, 1152]];
+    assert.deepEqual(outsideOf(spans, 376, 857), [2, 3]);
+    assert.deepEqual(outsideOf(spans, 0, 1152), [0, 0]);
+    assert.deepEqual(outsideOf([], 376, 857), [0, 0]);
+});
+
+test('the nearest hidden item is the one closest to the edge of the view', () => {
+    const spans = [[0, 96], [432, 446], [480, 528], [912, 984], [1056, 1152]];
+    assert.deepEqual(nearestOutside(spans, 529, 1010, true), [480, 528]);
+    assert.deepEqual(nearestOutside(spans, 529, 1010, false), [1056, 1152]);
+    assert.deepEqual(nearestOutside(spans, 376, 857, false), [912, 984]);
+    assert.equal(nearestOutside(spans, 0, 1152, true), null);
+    assert.equal(nearestOutside(spans, 0, 1152, false), null);
+});
+
+test('of hidden items ending or starting together the longer one is the nearest', () => {
+    assert.deepEqual(nearestOutside([[100, 200], [50, 200]], 300, 800, true), [50, 200]);
+    assert.deepEqual(nearestOutside([[900, 950], [900, 1000]], 300, 800, false), [900, 1000]);
+});
+
+test('an item comes into view with a margin and never past the top', () => {
+    assert.equal(revealOf([480, 528], 481, true, 26), 454);
+    assert.equal(revealOf([912, 984], 481, false, 26), 529);
+    assert.equal(revealOf([600, 1200], 481, false, 26), 574);
+    assert.equal(revealOf([10, 50], 481, true, 26), 0);
+});
+
+test('the schedule asks for more days when less than a view is left below', () => {
+    assert.equal(needsMore(1349, 0, 597), false);
+    assert.equal(needsMore(1349, 200, 597), true);
+    assert.equal(needsMore(500, 0, 597), true);
+    assert.equal(needsMore(0, 0, 0), false);
 });

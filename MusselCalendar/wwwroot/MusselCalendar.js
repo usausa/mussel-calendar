@@ -51,6 +51,43 @@ export const neighborResource = (ids, current, step) => {
     const next = index < 0 ? -1 : index + step;
     return (next >= 0) && (next < ids.length) ? ids[next] : null;
 };
+export const outsideOf = (spans, top, bottom) => {
+    let above = 0;
+    let below = 0;
+    for (const [start, end] of spans) {
+        if (end <= top) {
+            above++;
+        } else if (start >= bottom) {
+            below++;
+        }
+    }
+    return [above, below];
+};
+export const nearestOutside = (spans, top, bottom, up) => {
+    let nearest = null;
+    for (const span of spans) {
+        const nearer = up
+            ? (span[1] <= top) && ((nearest === null) || (span[1] > nearest[1]) || ((span[1] === nearest[1]) && (span[0] < nearest[0])))
+            : (span[0] >= bottom) && ((nearest === null) || (span[0] < nearest[0]) || ((span[0] === nearest[0]) && (span[1] > nearest[1])));
+        if (nearer) {
+            nearest = span;
+        }
+    }
+    return nearest;
+};
+export const revealOf = ([start, end], height, up, margin) => Math.max(up ? start - margin : Math.min(end + margin - height, start - margin), 0);
+export const needsMore = (scrollHeight, scrollTop, clientHeight) => scrollHeight - scrollTop - clientHeight < clientHeight;
+const showCount = (mark, count) => {
+    const text = count > 0 ? String(count) : null;
+    if (!mark || (mark.getAttribute('data-count') === text)) {
+        return;
+    }
+    if (text === null) {
+        mark.removeAttribute('data-count');
+    } else {
+        mark.setAttribute('data-count', text);
+    }
+};
 const dayIndexOf = (cell) => cell.cellIndex - (cell.parentElement?.querySelector('th') ? 1 : 0);
 const stepOf = (cell, e) => {
     const date = cell.dataset.date;
@@ -123,6 +160,9 @@ class Calendar {
         this.external = null;
         this.externalFrame = 0;
         this.theme = null;
+        this.extending = false;
+        this.closed = false;
+        this.onScroll = (e) => this.scrolled(e);
         this.onPointerDown = (e) => this.pointerDown(e);
         this.onPointerMove = (e) => this.pointerMove(e);
         this.onPointerUp = (e) => this.pointerUp(e, true);
@@ -151,9 +191,15 @@ class Calendar {
         root.addEventListener('keydown', this.onKeyDown);
         root.addEventListener('click', this.onClick);
         root.addEventListener('touchmove', this.onRootTouchMove, { passive: false });
+        root.addEventListener('scroll', this.onScroll, true);
         this.lanes = 0;
-        this.resizeObserver = new ResizeObserver(() => this.fit());
+        this.resizeObserver = new ResizeObserver(() => {
+            this.fit();
+            this.watch();
+        });
         this.resizeObserver.observe(root);
+        this.observer = new MutationObserver(() => this.watch());
+        this.observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
         calendars.set(root, this);
     }
 
@@ -212,6 +258,77 @@ class Calendar {
         }
     }
 
+    watch() {
+        this.mark();
+        this.more();
+    }
+
+    scrolled(e) {
+        if (!(e.target instanceof Element)) {
+            return;
+        }
+        if (e.target.classList.contains('mc-body')) {
+            this.mark();
+        } else if (e.target.classList.contains('mc-schedule')) {
+            this.more();
+        }
+    }
+
+    viewOf(body) {
+        const top = body.scrollTop;
+        return { top, bottom: top + body.clientHeight, offset: top - body.getBoundingClientRect().top - body.clientTop };
+    }
+
+    spansOf(column, offset) {
+        return Array.from(column.querySelectorAll(':scope > .mc-event'), (item) => {
+            const rect = item.getBoundingClientRect();
+            return [rect.top + offset, rect.bottom + offset];
+        });
+    }
+
+    mark() {
+        const body = this.root.querySelector('.mc-body');
+        if (this.closed || !body?.querySelector('.mc-mark')) {
+            return;
+        }
+        const view = this.viewOf(body);
+        for (const column of body.querySelectorAll('.mc-column')) {
+            const [above, below] = outsideOf(this.spansOf(column, view.offset), view.top, view.bottom);
+            showCount(column.querySelector(':scope > .mc-mark-up'), above);
+            showCount(column.querySelector(':scope > .mc-mark-down'), below);
+        }
+    }
+
+    reveal(mark) {
+        const body = mark.closest('.mc-body');
+        const column = mark.parentElement;
+        if (!body || !column) {
+            return;
+        }
+        const view = this.viewOf(body);
+        const up = mark.classList.contains('mc-mark-up');
+        const span = nearestOutside(this.spansOf(column, view.offset), view.top, view.bottom, up);
+        if (span) {
+            body.scrollTo({ top: revealOf(span, body.clientHeight, up, mark.offsetHeight + SCROLL_MARGIN), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }
+    }
+
+    more() {
+        const list = this.root.querySelector('.mc-schedule[data-more]');
+        if (this.closed || this.extending || !list || !needsMore(list.scrollHeight, list.scrollTop, list.clientHeight)) {
+            return;
+        }
+        this.extending = true;
+        limited(this.dotnet.invokeMethodAsync('OnScheduleEndAsync'), () => {
+            this.extending = false;
+        }).then(() => {
+            this.extending = false;
+            this.more();
+        }, () => {
+            this.extending = false;
+        });
+    }
+
     columnAt(x) {
         const columns = Array.from(this.root.querySelectorAll('.mc-column')).map((element) => ({ element, rect: element.getBoundingClientRect() }));
         if (columns.length === 0) {
@@ -265,7 +382,7 @@ class Calendar {
     }
 
     kindOf(target) {
-        if (!(target instanceof Element) || target.closest('button')) {
+        if (!(target instanceof Element) || target.closest('button, .mc-mark')) {
             return null;
         }
         const handle = target.closest('.mc-resize');
@@ -924,6 +1041,12 @@ class Calendar {
     }
 
     clickRoot(e) {
+        const mark = e.target instanceof Element ? e.target.closest('.mc-mark[data-count]') : null;
+        if (mark && this.root.contains(mark)) {
+            e.preventDefault();
+            this.reveal(mark);
+            return;
+        }
         const entry = this.entryOf(e.target);
         if (entry) {
             e.preventDefault();
@@ -949,6 +1072,7 @@ class Calendar {
 
     dispose() {
         calendars.delete(this.root);
+        this.closed = true;
         if (this.drag) {
             this.finish(false);
         }
@@ -967,7 +1091,9 @@ class Calendar {
         this.root.removeEventListener('keydown', this.onKeyDown);
         this.root.removeEventListener('click', this.onClick);
         this.root.removeEventListener('touchmove', this.onRootTouchMove, { passive: false });
+        this.root.removeEventListener('scroll', this.onScroll, true);
         this.resizeObserver.disconnect();
+        this.observer.disconnect();
         for (const element of this.previews) {
             element.remove();
         }
@@ -1018,6 +1144,10 @@ class DragSource {
         };
         const move = (e) => {
             if (e.pointerId !== event.pointerId) {
+                return;
+            }
+            if ((e.buttons & 1) === 0) {
+                cancel();
                 return;
             }
             if (!dragging) {

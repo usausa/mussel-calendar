@@ -81,6 +81,10 @@ public static class SampleData
 
         yield return builder.AllDay(home, "旅行", 12, 4, false);
         yield return builder.Timed(work, "締め切り", -3, 17, 18);
+        for (var i = 6; i <= 52; i++)
+        {
+            yield return builder.Timed(work, "週次の振り返り", (i * 7) + 5, 16, 17);
+        }
     }
 
     private sealed class Builder

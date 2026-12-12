@@ -4,7 +4,7 @@ using System.Numerics;
 
 public readonly struct CalendarRange : IEquatable<CalendarRange>
 {
-    private const int ScheduleDays = 30;
+    internal const int ScheduleDays = 30;
 
     private const int EveryDay = 0b111_1111;
 

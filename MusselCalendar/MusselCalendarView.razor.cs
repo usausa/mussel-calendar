@@ -25,6 +25,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private const int FallbackHourHeight = 48;
 
+    private const int ScheduleMissLimit = 12;
+
     private readonly List<MonthWeek> weeks = [];
 
     private readonly string idPrefix = $"mc-{Guid.NewGuid():N}";
@@ -70,6 +72,12 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private DateOnly? yearFocus;
 
     private DateOnly month;
+
+    private DateOnly scheduleStart;
+
+    private DateOnly? scheduleEnd;
+
+    private int scheduleMisses;
 
     private bool timeGridShown;
 
@@ -118,6 +126,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     [Parameter]
     public int ScrollHour { get; set; } = 8;
+
+    [Parameter]
+    public bool ShowScrollMarks { get; set; }
 
     [Parameter]
     public int MonthLanes { get; set; }
@@ -200,6 +211,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     [Parameter]
     public EventCallback<CalendarDropEventArgs> Dropped { get; set; }
 
+    [Parameter]
+    public EventCallback<CalendarRange> ScheduleExtended { get; set; }
+
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
@@ -226,6 +240,10 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private string ViewReadOnlyText => ReadOnly ? "true" : "false";
 
     private string DropText => Dropped.HasDelegate ? "true" : "false";
+
+    private bool CanExtendSchedule => (View == CalendarViewKind.Schedule) && (scheduleMisses < ScheduleMissLimit) && (range.End < DateOnly.MaxValue);
+
+    private string? ScheduleMoreText => CanExtendSchedule ? "true" : null;
 
     private bool ShowsTimeGrid => View is CalendarViewKind.Day or CalendarViewKind.Week or CalendarViewKind.Days;
 
@@ -268,6 +286,17 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
         FindRepeatedIds();
         range = CalendarRange.Of(View, Date, FirstDayOfWeek, DayCount, HiddenDays);
+        if ((View != CalendarViewKind.Schedule) || (range.Start != scheduleStart))
+        {
+            scheduleStart = range.Start;
+            scheduleEnd = null;
+            scheduleMisses = 0;
+        }
+        else if (scheduleEnd is { } end)
+        {
+            range = new CalendarRange(range.Start, end);
+        }
+
         shownDays = CalendarLayout.DaysOf(range.Start, range.Days, View is CalendarViewKind.Week or CalendarViewKind.Days ? HiddenDays : null);
         weeks.Clear();
         columns = [];
@@ -523,6 +552,27 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             .ThenBy(static x => x.Start)
             .ToList();
         await MoreClicked.InvokeAsync(new CalendarMoreEventArgs(day, items, new CalendarAnchor(left, top, width, height))).ConfigureAwait(true);
+    }
+
+    internal async Task OnScheduleEndAsync()
+    {
+        if (!CanExtendSchedule)
+        {
+            return;
+        }
+
+        var shown = schedule.Count;
+        var end = DateOnly.FromDayNumber(Math.Min(range.End.DayNumber + CalendarRange.ScheduleDays, DateOnly.MaxValue.DayNumber));
+        scheduleEnd = end;
+        range = new CalendarRange(range.Start, end);
+        schedule = CalendarLayout.BuildSchedule(Items, range);
+        await ScheduleExtended.InvokeAsync(range).ConfigureAwait(true);
+        if (scheduleEnd == end)
+        {
+            scheduleMisses = schedule.Count > shown ? 0 : scheduleMisses + 1;
+        }
+
+        StateHasChanged();
     }
 
     private void OnTick(object? state) =>

@@ -19,12 +19,13 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, of an all-day item dropped on the time grid, and of a drag source without `Duration`; zero or negative is taken as `60` |
 | `HourHeight` | `int` | `48` | Pixels of an hour; zero or negative is taken as `48` |
 | `ScrollHour` | `int` | `8` | The hour at the top when the time grid appears |
+| `ShowScrollMarks` | `bool` | `false` | Marks at the top and bottom of each column of the time grid with the number of its items wholly above or below the shown hours; a click or a tap on one scrolls to the nearest of them. The all-day lane has none, and they are not tab stops |
 | `MonthLanes` | `int` | `0` | Lanes of a month cell; `0` fits them to the row height. When a day has more items, the last lane shows how many are hidden |
 | `OverlapMode` | `CalendarOverlapMode` | `Columns` | Overlapping timed items side by side (`Columns`) or stacked with an offset (`Stack`) |
 | `ReadOnly` | `bool` | `false` | Stops selecting ranges, and moving and resizing items |
 | `AllDayText` | `string` | `All day` | The label of the all-day lane, and the time of items that cover the whole day in the schedule |
 | `MoreFormat` | `string` | `+{0}` | The text of the hidden items of a month cell |
-| `EmptyText` | `string` | `No events` | The text of a schedule without items. The schedule lists only the days with items, out of the 30 days from `Date` |
+| `EmptyText` | `string` | `No events` | The text of a schedule without days with items |
 | `ItemCountFormat` | `string` | `Events: {0}` | The count of items added to the label of a day in the year view |
 | `NeedsActionText`, `TentativeText`, `DeclinedText` | `string` | `Not responded`, `Maybe`, `Declined` | The `Response` of an item, read last in its label; `Accepted` and an empty text add nothing |
 | `HourFormat`, `TimeFormat` | `string` | `H:mm` | Formats of the hour labels and of the times of items, such as `h tt` and `h:mm tt`. A single custom specifier needs `%` (`%H`), because one letter alone is a standard format |
@@ -50,10 +51,12 @@ The view does not convert time zones: give `SecondaryOffset` for the shown range
 | `MoreClicked` | `CalendarMoreEventArgs` | The hidden items of a month cell, with `Day`, every item of the day in `Items`, and `Anchor` |
 | `DayClicked` | `DateOnly` | The date of a day header, a month cell, a schedule day or a day of the year view |
 | `MonthClicked` | `DateOnly` | The first day of a month whose title was clicked in the year view; the titles are buttons only while this is set |
+| `ScheduleExtended` | `CalendarRange` | The schedule added 30 days at its end, with the whole range from `Date`. Load the items of the new days in the handler and await them there |
 
 `ItemChanged` does not change the item. Set the new values on the item to accept them; otherwise the item stays where it was. `Dropped` does not add an item either; add one to `Items` to place it.  
 `ResourceId` is the resource of the column, and `null` without `Resources`. A range selected in a column stays in the columns of its resource. A move to a column of another resource gives `ResourceIds` with the resource of the column it left replaced by the new one; when the item already has the new one, or without `Resources`, `ResourceIds` stays as it is.  
 Read-only items raise `ItemClicked` only. With `ReadOnly`, every item does so, and `RangeSelected` and `Dropped` are not raised; dates and hidden counts still raise their events.  
+The schedule lists the days with items, 30 days from `Date` at first. While less than its height is left below, as when it is scrolled to its end, it adds 30 days and raises `ScheduleExtended`, keeping the scroll position; it stops after 12 additions in a row without new days with items, and at the end of the calendar. A new `Date` or `View` starts it again with 30 days.  
 `Anchor` (`CalendarAnchor` with `Left`, `Top`, `Width` and `Height`) is the place of the item, the range, the drop or the hidden count in the viewport, for a popup.  
 An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor event. The same goes for `DateChanged` and `MonthChanged` of `MusselMiniMonth`.  
 
@@ -160,7 +163,7 @@ The days a view shows.
 | `Start`, `End`, `Days` | The first day, the day after the last, and the number of days |
 | `StartTime`, `EndTime` | `Start` and `End` at 0:00 |
 | `Contains(day)` | Whether the range has the day |
-| `Of(view, day, firstDayOfWeek, dayCount)` | The range of a view; a month covers whole weeks, the schedule 30 days from the day, and a year January to December; at the end of the calendar the range moves back so that `End` fits |
+| `Of(view, day, firstDayOfWeek, dayCount)` | The range of a view; a month covers whole weeks, the schedule its first 30 days from the day, and a year January to December; at the end of the calendar the range moves back so that `End` fits |
 | `Move(view, day, direction, dayCount)` | The date of the previous (`-1`) or next (`1`) page; at the ends of the calendar it stays on the first or last page that `Of` shows, and the month and year views keep the day |
 | `Of(view, day, firstDayOfWeek, dayCount, hiddenDays)`, `Move(view, day, direction, dayCount, hiddenDays)` | The same with `HiddenDays` of the view; `Days` counts and moves `dayCount` days without them |
 | `StartOfWeek(day, firstDayOfWeek)` | The first day of the week of the day, but not before 0001-01-01 |
@@ -189,7 +192,7 @@ These are for the calendar only. Set them on `.mussel-calendar` or on a `class` 
 | `--mussel-calendar-now` | The current time line |
 | `--mussel-calendar-event` | Items without `Color` |
 | `--mussel-calendar-event-text` | The text of items drawn on their color, that is bars and items of the time grid; unset, white when the OKLCH lightness of the color of each item is below 0.75 and dark gray (`oklch(0.38 0 0)`) otherwise, or white in browsers without relative colors. The lightness does not count transparency, so set this for translucent colors |
-| `--mussel-calendar-hover` | Dates, chips, hidden counts, schedule items and days of the year view under the pointer |
+| `--mussel-calendar-hover` | Dates, chips, hidden counts, marks of `ShowScrollMarks`, schedule items and days of the year view under the pointer |
 | `--mussel-calendar-range`, `--mussel-calendar-range-border` | The range while selecting |
 | `--mussel-calendar-gutter` | The width of the hour labels; twice with `SecondaryOffset` |
 | `--mussel-calendar-lane-height` | Lanes of the all-day row and month cells |

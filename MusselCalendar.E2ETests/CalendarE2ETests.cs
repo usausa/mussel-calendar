@@ -1011,6 +1011,104 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         Assert.DoesNotContain("inset", looks[2][1], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task MarksAtTheEdgesOfTheTimeGridCountTheHiddenItemsAndRevealTheNearest(string mode)
+    {
+        var sample = await OpenAsync(mode);
+        var page = sample.Page;
+        await page.Locator("select[aria-label='スクロールの外の予定']").SelectOptionAsync("1");
+        await sample.ShowAsync("週");
+        var night = sample.Calendar.Locator(".mc-event", new() { HasText = "夜間作業" }).First;
+        await Expect(night).ToBeVisibleAsync();
+        var thursday = DateOnly.ParseExact((await night.GetAttributeAsync("data-start"))![..10], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var column = $".mc-column[data-date='{thursday:yyyy-MM-dd}']";
+        var next = $".mc-column[data-date='{thursday.AddDays(1):yyyy-MM-dd}']";
+        var body = sample.Calendar.Locator(".mc-body");
+        var down = sample.Calendar.Locator($"{column} > .mc-mark-down");
+        var up = sample.Calendar.Locator($"{next} > .mc-mark-up");
+
+        await body.EvaluateAsync("body => { body.scrollTop = 0; }");
+        await Expect(down).ToHaveAttributeAsync("data-count", "2");
+        await Expect(down).ToBeVisibleAsync();
+        await Expect(sample.Calendar.Locator($"{column} > .mc-mark-up")).ToBeHiddenAsync();
+        await page.GetByLabel("個人").UncheckAsync();
+        await Expect(down).ToHaveAttributeAsync("data-count", "1");
+        await page.GetByLabel("個人").CheckAsync();
+        await Expect(down).ToHaveAttributeAsync("data-count", "2");
+
+        await down.ClickAsync();
+        await Expect(down).ToHaveAttributeAsync("data-count", "1");
+        await body.EvaluateAsync(
+            """
+            body => new Promise((resolve) => {
+                let last = body.scrollTop;
+                let still = 0;
+                const check = () => {
+                    still = body.scrollTop === last ? still + 1 : 0;
+                    last = body.scrollTop;
+                    if (still >= 10) {
+                        resolve();
+                    } else {
+                        requestAnimationFrame(check);
+                    }
+                };
+                requestAnimationFrame(check);
+            })
+            """);
+        Assert.True(await sample.Calendar.Locator($"{column} > .mc-event", new() { HasText = "ジム" }).EvaluateAsync<bool>(
+            """
+            item => {
+                const rect = item.getBoundingClientRect();
+                return (rect.top >= item.closest('.mc-body').getBoundingClientRect().top) && (rect.bottom <= item.parentElement.querySelector(':scope > .mc-mark-down').getBoundingClientRect().top);
+            }
+            """));
+        await down.ClickAsync();
+        await Expect(down).ToBeHiddenAsync();
+        await Expect(sample.Calendar.Locator($"{column} > .mc-mark-down[data-count]")).ToHaveCountAsync(0);
+
+        await sample.Calendar.Locator($"{next} > .mc-event").EvaluateAsync("item => { const body = item.closest('.mc-body'); body.scrollTop += item.getBoundingClientRect().bottom - body.getBoundingClientRect().top - body.clientTop + 1; }");
+        await Expect(up).ToHaveAttributeAsync("data-count", "1");
+        await up.ClickAsync();
+        await Expect(up).ToBeHiddenAsync();
+        await page.WaitForFunctionAsync("() => document.querySelector('.mussel-calendar .mc-body').scrollTop === 0");
+
+        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+        await Expect(down).ToHaveAttributeAsync("data-count", "2");
+        await down.ClickAsync();
+        Assert.True(await body.EvaluateAsync<bool>("body => { const top = body.scrollTop; return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve((top > 0) && (body.scrollTop === top))))); }"));
+        await Expect(page.Locator(".app-backdrop")).ToHaveCountAsync(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task TheScheduleAddsDaysAtItsEndAndStartsAgainOnTheNextPage(string mode)
+    {
+        const string settled = "(window.answered === window.sent.length) && ((list.scrollHeight - list.clientHeight) >= list.clientHeight)";
+        var sample = await OpenAsync(mode);
+        var page = sample.Page;
+        var list = sample.Calendar.Locator(".mc-schedule");
+        var title = page.Locator(".app-title");
+        await sample.CountCallsAsync("OnScheduleEndAsync");
+        await sample.ShowAsync("スケジュール");
+        await page.WaitForFunctionAsync($"() => {{ const list = document.querySelector('.mussel-calendar .mc-schedule'); return (list !== null) && {settled}; }}");
+        var days = await sample.Calendar.Locator(".mc-schedule-day").CountAsync();
+        var shown = await title.TextContentAsync() ?? string.Empty;
+        var start = new Regex($"^{Regex.Escape(shown.Split(" – ")[0])} – ");
+
+        await list.EvaluateAsync("list => { window.kept = list; list.scrollTop = list.scrollHeight; }");
+        await page.WaitForFunctionAsync($"days => {{ const list = document.querySelector('.mussel-calendar .mc-schedule'); return (list.querySelectorAll('.mc-schedule-day').length > days) && {settled}; }}", days);
+
+        await Expect(title).Not.ToHaveTextAsync(shown);
+        await Expect(title).ToHaveTextAsync(start);
+        Assert.True(await list.EvaluateAsync<bool>("list => (list === window.kept) && (list.scrollTop > 0)"));
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "次へ" }).ClickAsync();
+        await Expect(title).Not.ToHaveTextAsync(start);
+        await page.WaitForFunctionAsync($"() => {{ const list = document.querySelector('.mussel-calendar .mc-schedule'); return (list !== null) && (list !== window.kept) && {settled}; }}");
+        Assert.Equal(0, await list.EvaluateAsync<double>("list => list.scrollTop"));
+    }
+
     private async Task<SamplePage> OpenAsync(string mode, bool touch = false, bool clock = false) =>
         opened = await app.OpenAsync(string.Empty, mode, touch, clock).ConfigureAwait(true);
 }

@@ -41,7 +41,11 @@
             <option value="0">勤務時間なし</option>
             <option value="1">9 時から 18 時</option>
         </select>
-        <MudToggleGroup T="CalendarViewKind" @bind-Value="view" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(6, minmax(max-content, 1fr))">
+        <select class="app-select" aria-label="スクロールの外の予定" value="@(scrollMarks ? "1" : "0")" @onchange="OnScrollMarksChanged">
+            <option value="0">外の予定の印なし</option>
+            <option value="1">外の予定の印を出す</option>
+        </select>
+        <MudToggleGroup T="CalendarViewKind" Value="view" ValueChanged="ShowView" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(6, minmax(max-content, 1fr))">
             <MudToggleItem Value="CalendarViewKind.Day" Text="日" />
             <MudToggleItem Value="CalendarViewKind.Week" Text="週" />
             <MudToggleItem Value="CalendarViewKind.Days" Text="4日" />
@@ -52,7 +56,7 @@
     </div>
     <div class="app-side">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNow">作成</MudButton>
-        <MusselMiniMonth @bind-Date="date" FirstDayOfWeek="firstDayOfWeek" ShowWeekNumbers="weekNumbers" Highlight="Range" DayMark="MarkOf" PreviousText="前の月" NextText="次の月" />
+        <MusselMiniMonth Date="date" DateChanged="GoTo" FirstDayOfWeek="firstDayOfWeek" ShowWeekNumbers="weekNumbers" Highlight="Range" DayMark="MarkOf" PreviousText="前の月" NextText="次の月" />
         <div class="app-calendars">
             <span class="app-heading">マイカレンダー</span>
             @foreach (var calendar in calendars)
@@ -86,6 +90,7 @@
                             ShowWeekNumbers="weekNumbers"
                             OverlapMode="overlapMode"
                             ReadOnly="readOnly"
+                            ShowScrollMarks="scrollMarks"
                             Items="VisibleItems"
                             Resources="Resources"
                             DayMark="MarkOf"
@@ -106,7 +111,8 @@
                             MoreClicked="OnMoreClicked"
                             DayClicked="OnDayClicked"
                             MonthClicked="OnMonthClicked"
-                            Dropped="OnDropped" />
+                            Dropped="OnDropped"
+                            ScheduleExtended="OnScheduleExtended" />
     </div>
 </div>
 

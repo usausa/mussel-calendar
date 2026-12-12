@@ -1,5 +1,7 @@
 namespace MusselCalendar;
 
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
@@ -848,6 +850,176 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public void ScrollMarksAreInEachColumnOfTheTimeGridOnlyWhenAsked()
+    {
+        var cut = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, [Item("meeting", 10, 11)])
+            .Add(static p => p.TimeProvider, new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 10, 9, 0, 0, TimeSpan.Zero) })
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+        Assert.Empty(cut.FindAll(".mc-mark"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.ShowScrollMarks, true));
+
+        var columns = cut.FindAll(".mc-column");
+        Assert.Equal(7, columns.Count);
+        Assert.All(columns, static column =>
+        {
+            Assert.Equal("mc-mark mc-mark-up", column.FirstElementChild?.ClassName);
+            Assert.Equal("mc-mark mc-mark-down", column.LastElementChild?.ClassName);
+        });
+        Assert.Single(cut.FindAll(".mc-column[data-date='2026-11-10'] .mc-now"));
+        Assert.Empty(cut.FindAll(".mc-allday .mc-mark"));
+        Assert.Empty(cut.FindAll(".mc-mark[data-count]"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Month));
+        Assert.Empty(cut.FindAll(".mc-mark"));
+    }
+
+    [Fact]
+    public async Task TheScheduleAddsThirtyDaysAtItsEndAndTellsTheWholeRange()
+    {
+        var extended = new List<CalendarRange>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, [OnDay("first", Thursday), OnDay("later", Thursday.AddDays(40))])
+            .Add(static p => p.ScheduleExtended, extended.Add));
+        Assert.Equal(["first"], ScheduleTitles(cut));
+        Assert.Equal("true", cut.Find(".mc-schedule").GetAttribute("data-more"));
+        Assert.Empty(extended);
+
+        await cut.InvokeAsync(new CalendarScriptBridge(cut.Instance).OnScheduleEndAsync);
+
+        Assert.Equal([new CalendarRange(Thursday, Thursday.AddDays(60))], extended);
+        Assert.Equal(["first", "later"], ScheduleTitles(cut));
+        Assert.Equal("true", cut.Find(".mc-schedule").GetAttribute("data-more"));
+    }
+
+    [Fact]
+    public async Task TheScheduleKeepsTheAddedDaysUntilTheDateOrTheViewChanges()
+    {
+        var cut = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, [OnDay("first", Thursday), OnDay("later", Thursday.AddDays(40))]));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+        await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+
+        cut.Render(static parameters => parameters
+            .Add(static p => p.Items, [OnDay("first", Thursday), OnDay("later", Thursday.AddDays(40)), OnDay("new", Thursday.AddDays(50))]));
+        Assert.Equal(["first", "later", "new"], ScheduleTitles(cut));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Day));
+        Assert.Single(cut.FindAll(".mc-column"));
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Schedule));
+        Assert.Equal(["first"], ScheduleTitles(cut));
+
+        await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        cut.Render(static parameters => parameters.Add(static p => p.Date, Thursday.AddDays(11)));
+        Assert.Equal(["later"], ScheduleTitles(cut));
+    }
+
+    [Fact]
+    public async Task TheScheduleStopsAfterTwelveAdditionsWithoutNewDays()
+    {
+        var extended = new List<CalendarRange>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, [OnDay("first", Thursday), OnDay("later", Thursday.AddDays(100))])
+            .Add(static p => p.ScheduleExtended, extended.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        for (var i = 0; i < 14; i++)
+        {
+            await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        }
+
+        Assert.Equal("true", cut.Find(".mc-schedule").GetAttribute("data-more"));
+        await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        Assert.Null(cut.Find(".mc-schedule").GetAttribute("data-more"));
+        await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        Assert.Equal(15, extended.Count);
+        Assert.Equal(new CalendarRange(Thursday, Thursday.AddDays(480)), extended[^1]);
+    }
+
+    [Fact]
+    public async Task TheScheduleCountsTheDaysTheAppAddsWhileItIsTold()
+    {
+        var host = Render<ScheduleHost>(static parameters => parameters
+            .Add(static p => p.Extended, static (app, range) => app.Items.Add(OnDay(range.End.DayNumber.ToString(CultureInfo.InvariantCulture), range.End.AddDays(-1)))));
+        var cut = host.FindComponent<MusselCalendarView>();
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        for (var i = 0; i < 13; i++)
+        {
+            await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        }
+
+        Assert.Equal(13, cut.FindAll(".mc-schedule-day").Count);
+        Assert.Equal("true", cut.Find(".mc-schedule").GetAttribute("data-more"));
+    }
+
+    [Fact]
+    public async Task TheScheduleCountsAfreshWhenTheAppMovesTheDateWhileItIsTold()
+    {
+        var extended = new List<CalendarRange>();
+        var host = Render<ScheduleHost>(parameters => parameters
+            .Add(static p => p.Extended, (app, range) =>
+            {
+                extended.Add(range);
+                if (extended.Count == 1)
+                {
+                    app.Date = Thursday.AddDays(1);
+                }
+            }));
+        var cut = host.FindComponent<MusselCalendarView>();
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        for (var i = 0; i < 12; i++)
+        {
+            await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        }
+
+        Assert.Equal("true", cut.Find(".mc-schedule").GetAttribute("data-more"));
+        await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        Assert.Null(cut.Find(".mc-schedule").GetAttribute("data-more"));
+        Assert.Equal(new CalendarRange(Thursday.AddDays(1), Thursday.AddDays(391)), extended[^1]);
+    }
+
+    [Fact]
+    public async Task TheScheduleStopsAtTheLastDayOfTheCalendar()
+    {
+        var extended = new List<CalendarRange>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, DateOnly.MaxValue.AddDays(-40))
+            .Add(static p => p.ScheduleExtended, extended.Add));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+
+        Assert.Equal([new CalendarRange(DateOnly.MaxValue.AddDays(-40), DateOnly.MaxValue)], extended);
+        Assert.Null(cut.Find(".mc-schedule").GetAttribute("data-more"));
+    }
+
+    [Fact]
+    public async Task OnlyTheScheduleAddsDays()
+    {
+        var extended = new List<CalendarRange>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.ScheduleExtended, extended.Add));
+
+        await cut.InvokeAsync(new CalendarScriptBridge(cut.Instance).OnScheduleEndAsync);
+
+        Assert.Empty(extended);
+        Assert.Empty(cut.FindAll("[data-more]"));
+    }
+
+    [Fact]
     public void YearMarksDaysWithItems()
     {
         var thursday = Thursday.ToDateTime(TimeOnly.MinValue);
@@ -1595,6 +1767,14 @@ public sealed class MusselCalendarViewTests : BunitContext
         return new CalendarItem { Id = id, Title = id, Start = start.AddHours(startHour), End = start.AddHours(endHour) };
     }
 
+    private static CalendarItem OnDay(string id, DateOnly day)
+    {
+        var start = day.ToDateTime(new TimeOnly(9, 0));
+        return new CalendarItem { Id = id, Title = id, Start = start, End = start.AddHours(1) };
+    }
+
+    private static List<string> ScheduleTitles(IRenderedComponent<MusselCalendarView> cut) => [.. cut.FindAll(".mc-schedule-title").Select(static x => x.TextContent)];
+
     private static (bool Off, string? Title, string? Style) MonthDay(IRenderedComponent<MusselCalendarView> cut, string date)
     {
         var cell = cut.Find($".mc-month-cell[data-date='{date}']");
@@ -1610,4 +1790,24 @@ public sealed class MusselCalendarViewTests : BunitContext
             .Add(static p => p.DayMark, static day => Marks.GetValueOrDefault(day))
             .Add(static p => p.TimeProvider, new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 10, 9, 0, 0, TimeSpan.Zero) })
             .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+    public sealed class ScheduleHost : ComponentBase
+    {
+        [Parameter]
+        public Action<ScheduleHost, CalendarRange>? Extended { get; set; }
+
+        public IList<CalendarItem> Items { get; } = [];
+
+        public DateOnly Date { get; set; } = Thursday;
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<MusselCalendarView>(0);
+            builder.AddComponentParameter(1, nameof(MusselCalendarView.View), CalendarViewKind.Schedule);
+            builder.AddComponentParameter(2, nameof(MusselCalendarView.Date), Date);
+            builder.AddComponentParameter(3, nameof(MusselCalendarView.Items), Items.ToArray());
+            builder.AddComponentParameter(4, nameof(MusselCalendarView.ScheduleExtended), EventCallback.Factory.Create<CalendarRange>(this, range => Extended?.Invoke(this, range)));
+            builder.CloseComponent();
+        }
+    }
 }
