@@ -633,11 +633,9 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         var view = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
         var head = await sample.Calendar.Locator(".mc-head").BoundingBoxAsync() ?? throw new InvalidOperationException("The day heads are not shown.");
         var column = await sample.Calendar.Locator(".mc-column").Nth(3).BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
-        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
         var x = column.X + (column.Width / 2);
 
-        await sample.LiftAsync(sample.Source("資料の作成"), heading.X + (heading.Width / 2), view.Y - 20);
-        await page.Mouse.MoveAsync(x, view.Y - 20, new() { Steps = 4 });
+        await sample.LiftAsync(sample.Source("資料の作成"), view.X - 20, head.Y + head.Height - 5);
         await page.Mouse.MoveAsync(x, head.Y + head.Height - 5, new() { Steps = 4 });
         await page.Mouse.MoveAsync(x, head.Y + 5, new() { Steps = 4 });
         await page.WaitForTimeoutAsync(300);
