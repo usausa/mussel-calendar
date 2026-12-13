@@ -196,7 +196,7 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     {
         var sample = await OpenAsync("wasm", clock: true);
         var page = sample.Page;
-        var today = DateTime.Today;
+        var today = DateTimeOffset.FromUnixTimeMilliseconds(await page.EvaluateAsync<long>("() => Math.floor(Date.now())")).LocalDateTime.Date;
         var holiday = today.AddDays(8 - (int)today.DayOfWeek);
         await sample.ShowAsync("週");
         await page.GetByRole(AriaRole.Button, new() { Name = "次へ" }).ClickAsync();
@@ -488,6 +488,45 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     }
 
     [Fact]
+    public async Task ATouchOnATaskBlocksTheContextMenuFromItsStartUntilItEnds()
+    {
+        var sample = await OpenAsync("server");
+        var source = sample.Source("資料の作成");
+        await Expect(source).ToBeVisibleAsync();
+
+        var blocked = await source.EvaluateAsync<bool[]>(
+            """
+            (element) => {
+                const box = element.getBoundingClientRect();
+                const at = { clientX: box.left + (box.width / 2), clientY: box.top + (box.height / 2), bubbles: true, cancelable: true };
+                const menu = () => !element.dispatchEvent(new MouseEvent('contextmenu', at));
+                element.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 }));
+                const pressed = [element.hasAttribute('data-armed'), menu()];
+                window.dispatchEvent(new PointerEvent('pointercancel', { ...at, pointerId: 7, pointerType: 'touch', isPrimary: true }));
+                return [...pressed, menu()];
+            }
+            """);
+
+        Assert.Equal([false, true, false], blocked);
+    }
+
+    [Fact]
+    public async Task APenPressKeepsTheTouchMovesOfATaskFromScrollingUntilItIsReleased()
+    {
+        var sample = await OpenTouchAsync();
+        var source = sample.Source("資料の作成");
+        await Expect(source).ToBeVisibleAsync();
+        var box = await source.BoundingBoxAsync() ?? throw new InvalidOperationException("The task is not shown.");
+        var (x, y) = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        const string scrolls = "element => element.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true }))";
+
+        await PenAsync("mousePressed", x, y, 1);
+        Assert.False(await source.EvaluateAsync<bool>(scrolls));
+        await PenAsync("mouseReleased", x, y, 0);
+        Assert.True(await source.EvaluateAsync<bool>(scrolls));
+    }
+
+    [Fact]
     public async Task TheTimeGridScrollsForATaskOnlyAfterItHasBeenAwayFromTheEdges()
     {
         var sample = await OpenAsync("server");
@@ -515,6 +554,128 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         await page.WaitForFunctionAsync("(top) => document.querySelector('.mussel-calendar .mc-body').scrollTop < top", 6 * HourHeight);
         await page.Keyboard.PressAsync("Escape");
         await page.Mouse.UpAsync();
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task ATaskTakenToTheAllDayLaneAndBackDoesNotScrollTheTimeGridOnTheWayBack()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var body = sample.Calendar.Locator(".mc-body");
+        await Expect(sample.Calendar.Locator(".mc-column").First).ToBeVisibleAsync();
+        await body.EvaluateAsync($"(body) => {{ body.scrollTop = {6 * HourHeight}; }}");
+        var area = await body.BoundingBoxAsync() ?? throw new InvalidOperationException("The body is not shown.");
+        var view = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
+        var lane = await sample.Calendar.Locator(".mc-allday").BoundingBoxAsync() ?? throw new InvalidOperationException("The all-day lane is not shown.");
+        var column = await sample.Calendar.Locator(".mc-column").Nth(3).BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+        var x = column.X + (column.Width / 2);
+
+        await sample.LiftAsync(sample.Source("資料の作成"), heading.X + (heading.Width / 2), view.Y - 20);
+        await page.Mouse.MoveAsync(x, view.Y - 20, new() { Steps = 4 });
+        await page.Mouse.MoveAsync(x, area.Y + (area.Height / 2), new() { Steps = 10 });
+        await page.Mouse.MoveAsync(x, lane.Y + (lane.Height / 2));
+        await page.WaitForTimeoutAsync(100);
+        await page.Mouse.MoveAsync(x, area.Y + (area.Height / 2), new() { Steps = 10 });
+        await page.WaitForTimeoutAsync(200);
+        Assert.Equal(6 * HourHeight, await body.EvaluateAsync<double>("(body) => body.scrollTop"));
+        Assert.Equal(1, await sample.Previews.CountAsync());
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task ATaskComingNearAnEdgeFromTheSideScrollsTheTimeGridOnlyOnceItMovesTowardTheEdge()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var body = sample.Calendar.Locator(".mc-body");
+        await Expect(sample.Calendar.Locator(".mc-column").First).ToBeVisibleAsync();
+        await body.EvaluateAsync($"(body) => {{ body.scrollTop = {6 * HourHeight}; }}");
+        var area = await body.BoundingBoxAsync() ?? throw new InvalidOperationException("The body is not shown.");
+        var view = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
+        var lane = await sample.Calendar.Locator(".mc-allday").BoundingBoxAsync() ?? throw new InvalidOperationException("The all-day lane is not shown.");
+        var column = await sample.Calendar.Locator(".mc-column").Nth(3).BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var x = column.X + (column.Width / 2);
+
+        await sample.LiftAsync(sample.Source("資料の作成"), view.X - 20, area.Y + 30);
+        await page.Mouse.MoveAsync(x, area.Y + 30, new() { Steps = 10 });
+        await page.WaitForTimeoutAsync(300);
+        Assert.Equal(6 * HourHeight, await body.EvaluateAsync<double>("(body) => body.scrollTop"));
+        Assert.Equal(1, await sample.Previews.CountAsync());
+
+        await page.Mouse.MoveAsync(x, lane.Y + (lane.Height / 2));
+        await page.WaitForTimeoutAsync(100);
+        await page.Mouse.MoveAsync(x, area.Y + 20);
+        await page.WaitForTimeoutAsync(300);
+        Assert.Equal(6 * HourHeight, await body.EvaluateAsync<double>("(body) => body.scrollTop"));
+
+        await page.Mouse.MoveAsync(x, area.Y + 10);
+        await page.WaitForFunctionAsync("(top) => document.querySelector('.mussel-calendar .mc-body').scrollTop < top", 6 * HourHeight);
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task ATaskOverTheDayHeadsDoesNotScrollTheTimeGrid()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var body = sample.Calendar.Locator(".mc-body");
+        await Expect(sample.Calendar.Locator(".mc-column").First).ToBeVisibleAsync();
+        await body.EvaluateAsync($"(body) => {{ body.scrollTop = {6 * HourHeight}; }}");
+        var view = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
+        var head = await sample.Calendar.Locator(".mc-head").BoundingBoxAsync() ?? throw new InvalidOperationException("The day heads are not shown.");
+        var column = await sample.Calendar.Locator(".mc-column").Nth(3).BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var heading = await page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+        var x = column.X + (column.Width / 2);
+
+        await sample.LiftAsync(sample.Source("資料の作成"), heading.X + (heading.Width / 2), view.Y - 20);
+        await page.Mouse.MoveAsync(x, view.Y - 20, new() { Steps = 4 });
+        await page.Mouse.MoveAsync(x, head.Y + head.Height - 5, new() { Steps = 4 });
+        await page.Mouse.MoveAsync(x, head.Y + 5, new() { Steps = 4 });
+        await page.WaitForTimeoutAsync(300);
+        Assert.Equal(6 * HourHeight, await body.EvaluateAsync<double>("(body) => body.scrollTop"));
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+    }
+
+    [Fact]
+    public async Task ATouchedTaskNearAnEdgeScrollsTheTimeGridOnlyOnceTheFingerMovesTowardTheEdge()
+    {
+        var sample = await OpenTouchAsync();
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var body = sample.Calendar.Locator(".mc-body");
+        await Expect(sample.Calendar.Locator(".mc-column").First).ToBeVisibleAsync();
+        await body.EvaluateAsync($"(body) => {{ body.scrollTop = {6 * HourHeight}; }}");
+        var area = await body.BoundingBoxAsync() ?? throw new InvalidOperationException("The body is not shown.");
+        var view = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The view is not shown.");
+        var column = await sample.Calendar.Locator(".mc-column").Nth(3).BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var source = sample.Source("資料の作成");
+        var box = await source.BoundingBoxAsync() ?? throw new InvalidOperationException("The source is not shown.");
+        var from = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        var side = (view.X - 20, area.Y + 30);
+        var near = (column.X + (column.Width / 2), area.Y + 30);
+
+        await TouchAsync("touchStart", from);
+        await Expect(source).ToHaveAttributeAsync("data-armed", string.Empty);
+        await SlideAsync(from, side);
+        await SlideAsync(side, near);
+        await TouchAsync("touchMove", (near.Item1 + 20, near.Item2 - 6));
+        await page.WaitForTimeoutAsync(300);
+        Assert.Equal(6 * HourHeight, await body.EvaluateAsync<double>("(body) => body.scrollTop"));
+        Assert.Equal(1, await sample.Previews.CountAsync());
+
+        await TouchAsync("touchMove", (near.Item1 + 20, near.Item2 - 12));
+        await page.WaitForFunctionAsync("(top) => document.querySelector('.mussel-calendar .mc-body').scrollTop < top", 6 * HourHeight);
+        await TouchAsync("touchCancel");
         await Expect(sample.Previews).ToHaveCountAsync(0);
     }
 
@@ -583,6 +744,9 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         session = await sample.Page.Context.NewCDPSessionAsync(sample.Page).ConfigureAwait(true);
         return sample;
     }
+
+    private async Task PenAsync(string type, float x, float y, int buttons) =>
+        await session!.SendAsync("Input.dispatchMouseEvent", new Dictionary<string, object> { ["type"] = type, ["x"] = x, ["y"] = y, ["button"] = "left", ["buttons"] = buttons, ["clickCount"] = 1, ["pointerType"] = "pen" }).ConfigureAwait(true);
 
     private async Task SlideAsync((float X, float Y) from, (float X, float Y) to)
     {

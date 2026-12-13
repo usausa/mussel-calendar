@@ -647,7 +647,7 @@ class Calendar {
             }
             return;
         }
-        const d = { kind: p.kind, item: p.item, x: p.x, y: p.y, originX: p.x, originY: p.y, moved: !p.touch, result: null, from: p.item?.dataset.resource ?? null };
+        const d = { kind: p.kind, item: p.item, x: p.x, y: p.y, originX: p.x, originY: p.y, moved: !p.touch, ready: false, edgeY: null, threshold: p.touch ? TOUCH_THRESHOLD : MOUSE_THRESHOLD, result: null, from: p.item?.dataset.resource ?? null };
         if (p.item) {
             d.id = p.item.dataset.id;
             d.start = p.item.dataset.start ? parse(p.item.dataset.start) : null;
@@ -674,6 +674,7 @@ class Calendar {
         }
         document.body.style.userSelect = 'none';
         window.addEventListener('keydown', this.onWindowKeyDown, true);
+        this.aimDrag(d);
         this.frame = requestAnimationFrame(() => this.tick());
         this.update();
     }
@@ -696,12 +697,28 @@ class Calendar {
         if (!d) {
             return;
         }
-        const zone = this.zoneAt(d.x, d.y);
-        const scrollable = (d.kind === 'create-time') || (d.kind === 'resize') || ((d.kind === 'move-time') && (zone !== 'allday')) || ((d.kind === 'move-day') && (zone === 'time'));
-        if (scrollable && d.moved && this.scrollEdge(d.x, d.y)) {
+        this.aimDrag(d);
+        if (d.ready && d.moved && this.scrollEdge(d.x, d.y)) {
             this.update();
         }
         this.frame = requestAnimationFrame(() => this.tick());
+    }
+
+    aimDrag(d) {
+        this.aim(d, (d.kind === 'create-time') || (d.kind === 'resize') || (((d.kind === 'move-time') || (d.kind === 'move-day')) && (this.zoneAt(d.x, d.y) === 'time')));
+    }
+
+    aim(state, scrolls) {
+        const delta = scrolls ? this.edgeDelta(state.x, state.y) : null;
+        if (!delta) {
+            state.ready = delta === 0;
+            state.edgeY = null;
+        } else if (!state.ready) {
+            if (state.edgeY === null) {
+                state.edgeY = state.y;
+            }
+            state.ready = (delta < 0 ? state.edgeY - state.y : state.y - state.edgeY) >= state.threshold;
+        }
     }
 
     edgeDelta(x, y) {
@@ -908,7 +925,7 @@ class Calendar {
     }
 
     enterExternal(carry) {
-        this.external = { carry, x: 0, y: 0, result: null, ready: false };
+        this.external = { carry, x: 0, y: 0, result: null, ready: false, edgeY: null, threshold: carry.touch ? TOUCH_THRESHOLD : MOUSE_THRESHOLD };
         this.takeTheme();
         this.externalFrame = requestAnimationFrame(() => this.externalTick());
     }
@@ -917,9 +934,6 @@ class Calendar {
         const e = this.external;
         e.x = x;
         e.y = y;
-        if (!e.ready) {
-            e.ready = (this.zoneAt(x, y) === 'time') && (this.edgeDelta(x, y) === 0);
-        }
         this.updateExternal();
         return e.result !== null;
     }
@@ -929,7 +943,8 @@ class Calendar {
         if (!e) {
             return;
         }
-        if (e.ready && (this.zoneAt(e.x, e.y) !== 'allday') && this.scrollEdge(e.x, e.y)) {
+        this.aim(e, this.zoneAt(e.x, e.y) === 'time');
+        if (e.ready && this.scrollEdge(e.x, e.y)) {
             this.updateExternal();
         }
         this.externalFrame = requestAnimationFrame(() => this.externalTick());
@@ -1130,6 +1145,7 @@ class DragSource {
         const start = { x: event.clientX, y: event.clientY };
         let dragging = false;
         let armed = !touch;
+        this.armed = armed;
         const timer = touch
             ? setTimeout(() => {
                 armed = true;
@@ -1137,11 +1153,7 @@ class DragSource {
                 this.element.setAttribute('data-armed', '');
             }, LONG_PRESS_DELAY)
             : 0;
-        const block = (e) => {
-            if (armed) {
-                e.preventDefault();
-            }
-        };
+        const block = (e) => e.preventDefault();
         const move = (e) => {
             if (e.pointerId !== event.pointerId) {
                 return;
@@ -1162,7 +1174,7 @@ class DragSource {
                     return;
                 }
                 dragging = true;
-                this.lift();
+                this.lift(touch);
             }
             this.move(e.clientX, e.clientY);
         };
@@ -1220,10 +1232,10 @@ class DragSource {
         }
     }
 
-    lift() {
+    lift(touch) {
         const data = this.element.dataset;
         const look = data.musselTitle ? { title: data.musselTitle, color: data.musselColor ?? null } : null;
-        this.carry = { source: this, view: null, value: data.musselValue ?? null, duration: data.musselDuration ?? null, minutes: minutesOf(data.musselDuration), look, ghost: look ? this.ghost(look) : null, x: 0, y: 0 };
+        this.carry = { source: this, view: null, value: data.musselValue ?? null, duration: data.musselDuration ?? null, minutes: minutesOf(data.musselDuration), look, ghost: look ? this.ghost(look) : null, touch, x: 0, y: 0 };
     }
 
     ghost(look) {

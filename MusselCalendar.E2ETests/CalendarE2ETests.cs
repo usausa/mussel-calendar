@@ -244,6 +244,164 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(training).ToHaveAttributeAsync("data-end", date.AddDays(1).ToString("yyyy-MM-dd'T10:00:00'", CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnItemDraggedFromInsideTheTimeGridToAnEdgeScrollsIt(bool top)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        var body = sample.Calendar.Locator(".mc-body");
+        await body.EvaluateAsync("body => { body.scrollTop = 8 * (body.querySelector('.mc-column').getBoundingClientRect().height / 24); }");
+        var scrolled = await body.EvaluateAsync<double>("body => body.scrollTop");
+        var item = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+        var area = await body.BoundingBoxAsync() ?? throw new InvalidOperationException("The body is not shown.");
+        var x = item.X + (item.Width / 2);
+
+        await page.Mouse.MoveAsync(x, item.Y + 5);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, top ? area.Y + 10 : area.Y + area.Height - 10, new() { Steps = 4 });
+        await page.WaitForFunctionAsync("([top, scrolled]) => { const now = document.querySelector('.mussel-calendar .mc-body').scrollTop; return top ? now < scrolled : now > scrolled; }", new object[] { top, scrolled });
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+    }
+
+    [Theory]
+    [InlineData(true, 0, 60)]
+    [InlineData(false, 0, -60)]
+    [InlineData(true, 100, 0)]
+    public async Task ADragStartedNearAnEdgeOfTheTimeGridDoesNotScrollItWithoutMovingTowardTheEdge(bool top, float dx, float dy)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var (x, y, scrolled) = await EmptyPlaceNearTheEdgeAsync(sample, top);
+
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x + dx, y + dy, new() { Steps = 6 });
+        await page.WaitForTimeoutAsync(200);
+        var after = await sample.Calendar.Locator(".mc-body").EvaluateAsync<double>("body => body.scrollTop");
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+
+        Assert.Equal(scrolled, after);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADragStartedNearAnEdgeOfTheTimeGridScrollsItOnceItMovesTowardTheEdge(bool top)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var (x, y, scrolled) = await EmptyPlaceNearTheEdgeAsync(sample, top);
+
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, y + (top ? -6 : 6));
+        await page.WaitForFunctionAsync("([top, scrolled]) => { const now = document.querySelector('.mussel-calendar .mc-body').scrollTop; return top ? now < scrolled : now > scrolled; }", new object[] { top, scrolled });
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+    }
+
+    [Fact]
+    public async Task ATimedItemTakenToTheAllDayLaneAndBackDoesNotScrollTheTimeGridOnTheWayBack()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        var moved = sample.Calendar.Locator($".mc-event[data-id='{await lunch.GetAttributeAsync("data-id")}']");
+        var date = (await lunch.GetAttributeAsync("data-start") ?? string.Empty)[..10];
+        var body = sample.Calendar.Locator(".mc-body");
+        var hour = await sample.Calendar.Locator(".mc-column").First.EvaluateAsync<float>("column => column.getBoundingClientRect().height / 24");
+        await body.EvaluateAsync("(body, hour) => { body.scrollTop = 8 * hour; }", hour);
+        var item = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+        var lane = await sample.Calendar.Locator(".mc-allday").BoundingBoxAsync() ?? throw new InvalidOperationException("The all-day lane is not shown.");
+        var column = await sample.Calendar.Locator($".mc-column[data-date='{date}']").BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var x = item.X + (item.Width / 2);
+
+        await page.Mouse.MoveAsync(x, item.Y + 5);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, lane.Y + (lane.Height / 2));
+        await page.WaitForTimeoutAsync(100);
+        await page.Mouse.MoveAsync(x, column.Y + (10 * hour) + 5, new() { Steps = 10 });
+        await page.Mouse.UpAsync();
+
+        await Expect(moved).ToHaveAttributeAsync("data-start", $"{date}T10:00:00");
+        Assert.Equal(8 * hour, await body.EvaluateAsync<float>("body => body.scrollTop"));
+    }
+
+    [Fact]
+    public async Task ATimedItemOverTheDayHeadsDoesNotScrollTheTimeGrid()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        var body = sample.Calendar.Locator(".mc-body");
+        await body.EvaluateAsync("body => { body.scrollTop = 8 * (body.querySelector('.mc-column').getBoundingClientRect().height / 24); }");
+        var scrolled = await body.EvaluateAsync<double>("body => body.scrollTop");
+        var item = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+        var head = await sample.Calendar.Locator(".mc-head").BoundingBoxAsync() ?? throw new InvalidOperationException("The day heads are not shown.");
+        var x = item.X + (item.Width / 2);
+
+        await page.Mouse.MoveAsync(x, item.Y + 5);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, head.Y + (head.Height / 2));
+        await page.WaitForTimeoutAsync(200);
+        var after = await body.EvaluateAsync<double>("body => body.scrollTop");
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+
+        Assert.Equal(scrolled, after);
+    }
+
+    [Fact]
+    public async Task ATouchDragNearAnEdgeScrollsTheTimeGridOnlyOnceTheFingerMovesTowardTheEdge()
+    {
+        var sample = await OpenAsync("server", true);
+        await sample.ShowAsync("週");
+        await sample.Page.WaitForFunctionAsync("() => (document.querySelector('.mussel-calendar .mc-body')?.scrollTop ?? 0) > 0");
+        var meeting = sample.Item("定例会議").First;
+        await Expect(meeting).ToBeVisibleAsync();
+
+        var scrolled = await meeting.EvaluateAsync<double[]>(
+            """
+            async (element) => {
+                const body = element.closest('.mc-body');
+                body.scrollTop += element.getBoundingClientRect().top - body.getBoundingClientRect().top - 10;
+                const box = element.getBoundingClientRect();
+                const at = (dx, dy) => new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2) + dx, clientY: box.top + 10 + dy });
+                const send = (type, touch, touches) => element.dispatchEvent(new TouchEvent(type, { touches, targetTouches: touches, changedTouches: [touch], bubbles: true, cancelable: true }));
+                const frames = () => new Promise((resolve) => {
+                    let count = 10;
+                    const next = () => ((--count > 0) ? requestAnimationFrame(next) : resolve());
+                    requestAnimationFrame(next);
+                });
+                send('touchstart', at(0, 0), [at(0, 0)]);
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                const start = body.scrollTop;
+                send('touchmove', at(40, -6), [at(40, -6)]);
+                await frames();
+                const sideways = body.scrollTop;
+                send('touchmove', at(40, -12), [at(40, -12)]);
+                await frames();
+                const toward = body.scrollTop;
+                send('touchcancel', at(40, -12), []);
+                return [start, sideways, toward];
+            }
+            """);
+
+        Assert.Equal(scrolled[0], scrolled[1]);
+        Assert.True(scrolled[2] < scrolled[0]);
+    }
+
     [Fact]
     public async Task AnItemMovedToTheNextDayInTheMonthStartsADayLater()
     {
@@ -841,6 +999,92 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(sample.Item("入れる所のない予定")).ToHaveCountAsync(0);
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task DragsThatEndWhereTheyBeganOrThatTheAppRefusesLeaveTheItemsAsTheyWere(string mode)
+    {
+        var sample = await OpenSideBySideAsync(mode);
+        var page = sample.Page;
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        var birthday = sample.Calendar.Locator(".mc-allday .mc-bar", new() { HasText = "誕生日" }).First;
+        await Expect(lunch).ToHaveAttributeAsync("data-resource", "個人");
+        await Expect(birthday).ToHaveAttributeAsync("data-resource", "個人");
+        var date = await lunch.EvaluateAsync<string>("element => element.closest('.mc-column').dataset.date");
+        var first = await birthday.GetAttributeAsync("data-first") ?? string.Empty;
+        var holiday = sample.Calendar.Locator($".mc-column[data-date='{date}'][data-resource='祝日']");
+        var hour = await holiday.EvaluateAsync<float>("column => column.getBoundingClientRect().height / 24");
+        var looks = await LooksOfItemsAsync(sample);
+        await sample.CountCallsAsync("OnMoveAsync", "OnShiftAsync", "OnDropAsync");
+
+        var box = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+        var (x, y) = (box.X + (box.Width / 2), box.Y + 8);
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, y + (2 * hour), new() { Steps = 5 });
+        await page.Mouse.MoveAsync(x, y, new() { Steps = 5 });
+        await page.Mouse.UpAsync();
+        Assert.Equal(0, await page.EvaluateAsync<int>("() => window.sent.length"));
+        Assert.Equal(looks, await LooksOfItemsAsync(sample));
+
+        await DragAsync(sample, lunch, holiday, 8);
+        await page.WaitForFunctionAsync("() => window.answered === 1");
+        Assert.Equal(looks, await LooksOfItemsAsync(sample));
+
+        await DragAsync(sample, birthday, sample.Calendar.Locator($".mc-allday-cell[data-date='{first}'][data-resource='祝日']"), 10);
+        await page.WaitForFunctionAsync("() => window.answered === 2");
+        Assert.Equal(looks, await LooksOfItemsAsync(sample));
+
+        var column = await holiday.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        await sample.DropAsync(sample.Source("資料の作成"), column.X + (column.Width / 2), y + (2 * hour));
+        await page.WaitForFunctionAsync("() => window.answered === 3");
+        Assert.Equal(looks, await LooksOfItemsAsync(sample));
+        Assert.Equal(0, await sample.Ghost.CountAsync());
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public async Task AMovedItemEndsWhereTheAppPutsItEvenWhereItWas(string mode)
+    {
+        var sample = await OpenAsync(mode);
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        var start = DateTime.ParseExact(await lunch.GetAttributeAsync("data-start") ?? string.Empty, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+        string[] starts = [start.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture), start.AddHours(3).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)];
+        var hour = await sample.Calendar.Locator(".mc-column").First.EvaluateAsync<float>("column => column.getBoundingClientRect().height / 24");
+        var looks = await LooksOfItemsAsync(sample);
+        const string top = "element => element.getBoundingClientRect().top - element.parentElement.getBoundingClientRect().top";
+        var before = await lunch.EvaluateAsync<double>(top);
+        await page.EvaluateAsync(
+            """
+            (starts) => {
+                const proto = DotNet.DotNetObject.prototype;
+                const invoke = proto.invokeMethodAsync;
+                window.answered = 0;
+                proto.invokeMethodAsync = function (name, ...args) {
+                    if (name !== 'OnMoveAsync') {
+                        return invoke.call(this, name, ...args);
+                    }
+                    args[1] = starts.shift();
+                    return invoke.call(this, name, ...args).finally(() => { window.answered++; });
+                };
+            }
+            """,
+            starts);
+
+        await DragDownAsync(page, lunch, hour);
+        await page.WaitForFunctionAsync("() => window.answered === 1");
+        Assert.Equal(looks, await LooksOfItemsAsync(sample));
+
+        await DragDownAsync(page, lunch, hour);
+        await page.WaitForFunctionAsync("() => window.answered === 2");
+        await Expect(lunch).ToHaveAttributeAsync("data-start", starts[1]);
+        Assert.InRange(await lunch.EvaluateAsync<double>(top), before + (3 * hour) - 1, before + (3 * hour) + 1);
+        Assert.Equal(0, await sample.Previews.CountAsync());
+        await Expect(sample.Calendar.Locator(".mc-dragging")).ToHaveCountAsync(0);
+    }
+
     private static async Task DragAsync(SamplePage sample, ILocator item, ILocator target, float offset)
     {
         var page = sample.Page;
@@ -852,6 +1096,56 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await page.Mouse.MoveAsync(to.X + (to.Width / 2), y, new() { Steps = 5 }).ConfigureAwait(true);
         await page.Mouse.UpAsync().ConfigureAwait(true);
     }
+
+    private static async Task<(float X, float Y, double ScrollTop)> EmptyPlaceNearTheEdgeAsync(SamplePage sample, bool top)
+    {
+        await sample.ShowAsync("週").ConfigureAwait(true);
+        await Expect(sample.Calendar.Locator(".mc-column").First).ToBeVisibleAsync().ConfigureAwait(true);
+        var place = await sample.Calendar.Locator(".mc-body").EvaluateAsync<double[]>(
+            """
+            (body, top) => {
+                body.scrollTop = 8 * (body.querySelector('.mc-column').getBoundingClientRect().height / 24);
+                const rect = body.getBoundingClientRect();
+                const y = top ? rect.top + 10 : rect.bottom - 10;
+                for (const column of body.querySelectorAll('.mc-column')) {
+                    const box = column.getBoundingClientRect();
+                    const x = box.left + (box.width / 2);
+                    const hit = document.elementFromPoint(x, y);
+                    if (hit && column.contains(hit) && !hit.closest('.mc-event')) {
+                        return [x, y, body.scrollTop];
+                    }
+                }
+                return [];
+            }
+            """,
+            top).ConfigureAwait(true);
+        return place is [var x, var y, var scrolled] ? ((float)x, (float)y, scrolled) : throw new InvalidOperationException("No empty place is near the edge.");
+    }
+
+    private static async Task DragDownAsync(IPage page, ILocator item, float distance)
+    {
+        var box = await item.BoundingBoxAsync().ConfigureAwait(true) ?? throw new InvalidOperationException("The item is not shown.");
+        var (x, y) = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.Mouse.MoveAsync(x, y).ConfigureAwait(true);
+        await page.Mouse.DownAsync().ConfigureAwait(true);
+        await page.Mouse.MoveAsync(x, y + distance, new() { Steps = 5 }).ConfigureAwait(true);
+        await page.Mouse.UpAsync().ConfigureAwait(true);
+    }
+
+    private static Task<string[]> LooksOfItemsAsync(SamplePage sample) =>
+        sample.Page.EvaluateAsync<string[]>(
+            """
+            () => {
+                const round = (value) => Math.round(value * 10) / 10;
+                const items = [...document.querySelectorAll('.mussel-calendar [data-id]')].map((element) => {
+                    const box = element.getBoundingClientRect();
+                    const parent = element.parentElement.getBoundingClientRect();
+                    return [element.dataset.id, element.dataset.resource, element.className, element.getAttribute('style'), round(box.left - parent.left), round(box.top - parent.top), round(box.width), round(box.height)].join(' ');
+                });
+                const previews = [...document.querySelectorAll('.mc-preview')].filter((element) => getComputedStyle(element).display !== 'none').length;
+                return [...items, `previews ${previews}`];
+            }
+            """);
 
     private async Task<SamplePage> OpenSideBySideAsync(string mode)
     {

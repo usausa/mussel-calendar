@@ -78,7 +78,7 @@ public sealed partial class AppFixture : IAsyncLifetime
         var page = await OpenBlankAsync(touch).ConfigureAwait(false);
         if (clock)
         {
-            await page.Page.Clock.InstallAsync().ConfigureAwait(false);
+            await page.Page.Clock.InstallAsync(new() { TimeDate = DateTime.Today.AddHours(12).ToUniversalTime() }).ConfigureAwait(false);
         }
 
         await page.Page.GotoAsync($"{BaseAddress}render-mode/{mode}?redirect={Uri.EscapeDataString($"/{path}")}").ConfigureAwait(false);
