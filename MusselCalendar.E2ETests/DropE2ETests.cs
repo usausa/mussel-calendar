@@ -379,6 +379,30 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     }
 
     [Fact]
+    public async Task ABlurCancelsADragFromASourceTheGhostFliesBackAndTheReleasePlacesNothing()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var source = sample.Source("資料の作成");
+        var cell = await sample.Calendar.Locator(".mc-month-cell").Nth(17).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        var (x, y) = (cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+        await sample.CountCallsAsync("OnDropAsync");
+        await RecordFlightsAsync(page);
+
+        await sample.LiftAsync(source, x, y);
+        await Expect(sample.Previews).ToHaveCountAsync(1);
+        await page.EvaluateAsync("() => window.dispatchEvent(new FocusEvent('blur'))");
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+        Assert.Equal(1, await page.EvaluateAsync<int>("() => window.flights.length"));
+
+        await page.Mouse.MoveAsync(x + 20, y, new() { Steps = 4 });
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+        await page.Mouse.UpAsync();
+        Assert.Equal(0, await page.EvaluateAsync<int>("() => window.sent.length"));
+        await Expect(source).ToHaveCountAsync(1);
+    }
+
+    [Fact]
     public async Task ASourceWithoutATitleHasNoGhostAndARangeOnTheTimeGrid()
     {
         var sample = await OpenAsync("server");
@@ -524,6 +548,40 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         Assert.False(await source.EvaluateAsync<bool>(scrolls));
         await PenAsync("mouseReleased", x, y, 0);
         Assert.True(await source.EvaluateAsync<bool>(scrolls));
+    }
+
+    [Fact]
+    public async Task APenOverATaskOrWhereTheViewDragsTurnsPanningOffThereUntilItLeavesAndAMouseDoesNot()
+    {
+        var sample = await OpenTouchAsync();
+        var source = sample.Source("資料の作成");
+        await Expect(source).ToBeVisibleAsync();
+        var task = await source.BoundingBoxAsync() ?? throw new InvalidOperationException("The task is not shown.");
+        var cell = await sample.Calendar.Locator(".mc-month-cell").Nth(17).BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
+        var heading = await sample.Page.Locator(".app-tasks .app-heading").BoundingBoxAsync() ?? throw new InvalidOperationException("The heading is not shown.");
+        var (x, y) = (task.X + (task.Width / 2), task.Y + (task.Height / 2));
+        const string pans = "(element) => getComputedStyle(element).touchAction";
+
+        await sample.Page.Mouse.MoveAsync(x, y);
+        string[] mouse = [await source.EvaluateAsync<string>(pans), await sample.Calendar.EvaluateAsync<string>(pans)];
+        await PenAsync("mouseMoved", x, y, 0);
+        var over = await source.EvaluateAsync<string>(pans);
+        await PenAsync("mouseMoved", cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2), 0);
+        string[] month = [await source.EvaluateAsync<string>(pans), await sample.Calendar.EvaluateAsync<string>(pans)];
+        await PenAsync("mouseMoved", heading.X + (heading.Width / 2), heading.Y + (heading.Height / 2), 0);
+        var away = await sample.Calendar.EvaluateAsync<string>(pans);
+        await sample.ShowAsync("週");
+        await Expect(sample.Calendar.Locator(".mc-column").First).ToBeVisibleAsync();
+        var body = sample.Calendar.Locator(".mc-body");
+        var grid = await body.BoundingBoxAsync() ?? throw new InvalidOperationException("The time grid is not shown.");
+        await PenAsync("mouseMoved", grid.X + (grid.Width / 2), grid.Y + (grid.Height / 2), 0);
+        string[] week = [await body.EvaluateAsync<string>(pans), await sample.Calendar.Locator(".mc-allday").EvaluateAsync<string>(pans)];
+
+        Assert.Equal(["auto", "auto"], mouse);
+        Assert.Equal("none", over);
+        Assert.Equal(["auto", "none"], month);
+        Assert.Equal("auto", away);
+        Assert.Equal(["none", "none"], week);
     }
 
     [Fact]

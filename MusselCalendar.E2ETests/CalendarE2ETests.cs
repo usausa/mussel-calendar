@@ -219,6 +219,57 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(lunch).ToHaveAttributeAsync("data-start", start);
     }
 
+    [Theory]
+    [InlineData("blur")]
+    [InlineData("buttons")]
+    [InlineData("press")]
+    public async Task ABlurOrAMoveWithoutTheButtonCancelsADragInTheTimeGridAndTheReleaseDoesNothing(string kind)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        await lunch.EvaluateAsync("element => element.scrollIntoView({ block: 'center' })");
+        var start = await lunch.GetAttributeAsync("data-start") ?? string.Empty;
+        var hour = await sample.Calendar.Locator(".mc-column").First.EvaluateAsync<float>("column => column.getBoundingClientRect().height / 24");
+        var box = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+        var (x, y) = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await sample.CountCallsAsync("OnMoveAsync", "OnItemClickAsync");
+        await page.EvaluateAsync("() => window.addEventListener('pointerdown', (e) => { window.pointer = e.pointerId; }, { capture: true, once: true })");
+
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        if (kind != "press")
+        {
+            await page.Mouse.MoveAsync(x, y + hour, new() { Steps = 5 });
+            await Expect(sample.Previews).ToHaveCountAsync(1);
+            await Expect(lunch).ToHaveClassAsync(new Regex("mc-dragging"));
+        }
+
+        if (kind == "blur")
+        {
+            await page.EvaluateAsync("() => window.dispatchEvent(new FocusEvent('blur'))");
+        }
+        else
+        {
+            await page.EvaluateAsync("([x, y]) => window.dispatchEvent(new PointerEvent('pointermove', { pointerId: window.pointer, pointerType: 'mouse', buttons: 0, clientX: x, clientY: y }))", new double[] { x, kind == "press" ? y : y + hour });
+        }
+
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+        await Expect(lunch).Not.ToHaveClassAsync(new Regex("mc-dragging"));
+        if (kind != "press")
+        {
+            await page.Mouse.MoveAsync(x, y + (2 * hour), new() { Steps = 5 });
+        }
+
+        await page.Mouse.UpAsync();
+        await page.EvaluateAsync("() => new Promise(resolve => setTimeout(resolve, 300))");
+        Assert.Equal(0, await page.EvaluateAsync<int>("() => window.sent.length"));
+        await Expect(lunch).ToHaveAttributeAsync("data-start", start);
+        await Expect(page.Locator(".app-popup")).ToHaveCountAsync(0);
+    }
+
     [Fact]
     public async Task ATimedItemDroppedFromTheAllDayLaneOnTheTimeGridKeepsItsLength()
     {

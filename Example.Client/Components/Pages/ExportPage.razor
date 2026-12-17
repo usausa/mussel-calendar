@@ -1,0 +1,54 @@
+@page "/export"
+
+<PageTitle>書き出し - MusselCalendar</PageTitle>
+
+<div class="export-page">
+    <div class="app-toolbar">
+        <MudToggleGroup T="CalendarViewKind" @bind-Value="view" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(6, minmax(max-content, 1fr))">
+            <MudToggleItem Value="CalendarViewKind.Day" Text="日" />
+            <MudToggleItem Value="CalendarViewKind.Week" Text="週" />
+            <MudToggleItem Value="CalendarViewKind.Days" Text="4日" />
+            <MudToggleItem Value="CalendarViewKind.Month" Text="月" />
+            <MudToggleItem Value="CalendarViewKind.Year" Text="年" />
+            <MudToggleItem Value="CalendarViewKind.Schedule" Text="スケジュール" />
+        </MudToggleGroup>
+        <select class="app-select" aria-label="時間" value="@hours" @onchange="OnHoursChanged">
+            <option value="items">予定のある時間</option>
+            <option value="visible">見えている時間</option>
+            <option value="fixed">7 時から 21 時</option>
+        </select>
+        <select class="app-select" aria-label="紙の向き" value="@((int)orientation)" @onchange="OnOrientationChanged">
+            <option value="0">向きを自動で選ぶ</option>
+            <option value="1">縦</option>
+            <option value="2">横</option>
+        </select>
+        <span class="app-spacer"></span>
+        @if (message is not null)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Error" Class="export-message">@message</MudText>
+        }
+        <MudMenu Label="書き出し" Size="Size.Small" Variant="Variant.Outlined" EndIcon="@Icons.Material.Filled.ArrowDropDown" data-action="export">
+            <MudMenuItem Label="SVG" data-action="export-svg" OnClick="ExportSvgAsync" />
+            <MudMenuItem Label="PNG" data-action="export-png" OnClick="@(() => ExportImageAsync(CalendarImageFormat.Png))" />
+            <MudMenuItem Label="JPEG" data-action="export-jpeg" OnClick="@(() => ExportImageAsync(CalendarImageFormat.Jpeg))" />
+        </MudMenu>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Print" data-action="print" OnClick="PrintAsync">印刷</MudButton>
+    </div>
+    <div class="export-main">
+        <MusselCalendarView @ref="calendar"
+                            View="view"
+                            Date="date"
+                            Items="items"
+                            DayMark="MarkOf"
+                            ReadOnly="true"
+                            ShowScrollMarks="true"
+                            AllDayText="終日"
+                            MoreFormat="他 {0} 件"
+                            EmptyText="予定はありません"
+                            ItemCountFormat="予定 {0} 件"
+                            NeedsActionText="未回答"
+                            TentativeText="未定"
+                            DeclinedText="不参加"
+                            ScheduleDayFormat="M月 (ddd)" />
+    </div>
+</div>

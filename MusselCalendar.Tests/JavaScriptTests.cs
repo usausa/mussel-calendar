@@ -17,6 +17,7 @@ public sealed class JavaScriptTests
         };
         startInfo.ArgumentList.Add("--test");
         startInfo.ArgumentList.Add(Path.Combine("MusselCalendar.Tests", "js", "MusselCalendar.test.mjs"));
+        startInfo.ArgumentList.Add(Path.Combine("MusselCalendar.Tests", "js", "MusselCalendarExport.test.mjs"));
 
         using var process = StartProcess(startInfo);
         if (process is null)

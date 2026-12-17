@@ -88,6 +88,25 @@ const showCount = (mark, count) => {
         mark.setAttribute('data-count', text);
     }
 };
+const viewOf = (body) => {
+    const top = body.scrollTop;
+    return { top, bottom: top + body.clientHeight, offset: top - body.getBoundingClientRect().top - body.clientTop };
+};
+const spansOf = (column, offset) => Array.from(column.querySelectorAll(':scope > .mc-event'), (item) => {
+    const rect = item.getBoundingClientRect();
+    return [rect.top + offset, rect.bottom + offset];
+});
+export const markColumns = (body) => {
+    if (!body.querySelector('.mc-mark')) {
+        return;
+    }
+    const view = viewOf(body);
+    for (const column of body.querySelectorAll('.mc-column')) {
+        const [above, below] = outsideOf(spansOf(column, view.offset), view.top, view.bottom);
+        showCount(column.querySelector(':scope > .mc-mark-up'), above);
+        showCount(column.querySelector(':scope > .mc-mark-down'), below);
+    }
+};
 const dayIndexOf = (cell) => cell.cellIndex - (cell.parentElement?.querySelector('th') ? 1 : 0);
 const stepOf = (cell, e) => {
     const date = cell.dataset.date;
@@ -117,6 +136,11 @@ const ARROW_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 const MOVE_KEYS = [...ARROW_KEYS, 'Home', 'End', 'PageUp', 'PageDown'];
 const anchorOf = (rect) => [rect.left, rect.top, rect.width, rect.height];
 const preventDefault = (e) => e.preventDefault();
+const markPen = (e) => {
+    if (e.pointerType === 'pen') {
+        e.currentTarget.toggleAttribute('data-pen', e.type === 'pointerenter');
+    }
+};
 const THEME_NAMES = ['--mussel-calendar-range', '--mussel-calendar-range-border', '--mussel-calendar-event', '--mussel-calendar-event-text', '--mussel-font-family'];
 const GHOST_NAMES = ['--mussel-calendar-event', '--mussel-calendar-event-text', '--mussel-calendar-lane-height', '--mussel-font-family'];
 const themeOf = (element, names) => {
@@ -172,6 +196,7 @@ class Calendar {
         this.onTouchEnd = (e) => this.touchEnd(e);
         this.onKeyDown = (e) => this.keyDown(e);
         this.onClick = (e) => this.clickRoot(e);
+        this.onBlur = () => this.blurred();
         this.onRootTouchMove = (e) => {
             if (this.drag && e.cancelable) {
                 e.preventDefault();
@@ -191,7 +216,10 @@ class Calendar {
         root.addEventListener('keydown', this.onKeyDown);
         root.addEventListener('click', this.onClick);
         root.addEventListener('touchmove', this.onRootTouchMove, { passive: false });
+        root.addEventListener('pointerenter', markPen);
+        root.addEventListener('pointerleave', markPen);
         root.addEventListener('scroll', this.onScroll, true);
+        window.addEventListener('blur', this.onBlur);
         this.lanes = 0;
         this.resizeObserver = new ResizeObserver(() => {
             this.fit();
@@ -274,28 +302,10 @@ class Calendar {
         }
     }
 
-    viewOf(body) {
-        const top = body.scrollTop;
-        return { top, bottom: top + body.clientHeight, offset: top - body.getBoundingClientRect().top - body.clientTop };
-    }
-
-    spansOf(column, offset) {
-        return Array.from(column.querySelectorAll(':scope > .mc-event'), (item) => {
-            const rect = item.getBoundingClientRect();
-            return [rect.top + offset, rect.bottom + offset];
-        });
-    }
-
     mark() {
         const body = this.root.querySelector('.mc-body');
-        if (this.closed || !body?.querySelector('.mc-mark')) {
-            return;
-        }
-        const view = this.viewOf(body);
-        for (const column of body.querySelectorAll('.mc-column')) {
-            const [above, below] = outsideOf(this.spansOf(column, view.offset), view.top, view.bottom);
-            showCount(column.querySelector(':scope > .mc-mark-up'), above);
-            showCount(column.querySelector(':scope > .mc-mark-down'), below);
+        if (!this.closed && body) {
+            markColumns(body);
         }
     }
 
@@ -305,9 +315,9 @@ class Calendar {
         if (!body || !column) {
             return;
         }
-        const view = this.viewOf(body);
+        const view = viewOf(body);
         const up = mark.classList.contains('mc-mark-up');
-        const span = nearestOutside(this.spansOf(column, view.offset), view.top, view.bottom, up);
+        const span = nearestOutside(spansOf(column, view.offset), view.top, view.bottom, up);
         if (span) {
             body.scrollTo({ top: revealOf(span, body.clientHeight, up, mark.offsetHeight + SCROLL_MARGIN), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         }
@@ -531,7 +541,7 @@ class Calendar {
             return;
         }
         if ((e.pointerType === 'mouse') && ((e.buttons & 1) === 0)) {
-            this.pointerUp(e, true);
+            this.pointerUp(e, false);
             return;
         }
         if (!this.drag && !this.pending.canceled && (Math.hypot(e.clientX - this.pending.x, e.clientY - this.pending.y) >= MOUSE_THRESHOLD)) {
@@ -560,6 +570,21 @@ class Calendar {
             this.suppressClick();
         } else if (commit) {
             this.click(pending);
+        }
+    }
+
+    blurred() {
+        if (!this.pending) {
+            return;
+        }
+        if (this.pending.touch) {
+            this.clearTouch();
+        } else {
+            this.removePointer();
+            this.pending = null;
+        }
+        if (this.drag) {
+            this.finish(false);
         }
     }
 
@@ -1106,13 +1131,17 @@ class Calendar {
         this.root.removeEventListener('keydown', this.onKeyDown);
         this.root.removeEventListener('click', this.onClick);
         this.root.removeEventListener('touchmove', this.onRootTouchMove, { passive: false });
+        this.root.removeEventListener('pointerenter', markPen);
+        this.root.removeEventListener('pointerleave', markPen);
         this.root.removeEventListener('scroll', this.onScroll, true);
+        window.removeEventListener('blur', this.onBlur);
         this.resizeObserver.disconnect();
         this.observer.disconnect();
         for (const element of this.previews) {
             element.remove();
         }
         this.previews = [];
+        this.root.removeAttribute('data-pen');
         delete this.root.dataset.attached;
     }
 }
@@ -1131,6 +1160,8 @@ class DragSource {
         };
         element.addEventListener('pointerdown', this.onDown);
         element.addEventListener('touchmove', this.onTouchMove, { passive: false });
+        element.addEventListener('pointerenter', markPen);
+        element.addEventListener('pointerleave', markPen);
         element.dataset.attached = '';
     }
 
@@ -1218,6 +1249,7 @@ class DragSource {
             window.removeEventListener('pointermove', move);
             window.removeEventListener('pointerup', up);
             window.removeEventListener('pointercancel', cancel);
+            window.removeEventListener('blur', cancel);
             window.removeEventListener('keydown', key, true);
             window.removeEventListener('contextmenu', block, true);
         };
@@ -1226,6 +1258,7 @@ class DragSource {
         window.addEventListener('pointermove', move);
         window.addEventListener('pointerup', up);
         window.addEventListener('pointercancel', cancel);
+        window.addEventListener('blur', cancel);
         window.addEventListener('keydown', key, true);
         if (touch) {
             window.addEventListener('contextmenu', block, true);
@@ -1311,6 +1344,9 @@ class DragSource {
         this.stop?.();
         this.element.removeEventListener('pointerdown', this.onDown);
         this.element.removeEventListener('touchmove', this.onTouchMove, { passive: false });
+        this.element.removeEventListener('pointerenter', markPen);
+        this.element.removeEventListener('pointerleave', markPen);
+        this.element.removeAttribute('data-pen');
         delete this.element.dataset.attached;
     }
 }

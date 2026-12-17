@@ -798,6 +798,13 @@
     -webkit-touch-callout: none;
 }
 
+.mussel-calendar[data-pen],
+.mussel-calendar[data-pen] .mc-allday,
+.mussel-calendar[data-pen] .mc-body,
+.mussel-calendar-drag-source[data-pen] {
+    touch-action: none;
+}
+
 .mussel-calendar-drag-ghost {
     position: fixed;
     z-index: 10000;

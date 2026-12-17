@@ -72,6 +72,8 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 | Cancel a drag | Esc | A second finger, for a drag source | |
 
 On touch, a long press is 400 ms, and one released without moving acts as a tap.  
+A drag of the view or of a drag source is also cancelled when the window loses focus, such as by switching to another app, and a mouse drag when the pointer moves without the button, as when the page missed the release; a press that has not started a drag then raises no click either. A drag released outside the view, also outside the window, ends as its preview shows.  
+While a pen is over the view, the root gets `data-pen` and the view does not pan, except in the schedule and the year views, so the pen selects and moves as a mouse does.  
 While a move, a change of the end or a drop waits for its answer, the calendar takes no other drag or key move, and the preview of a drop stays, also while the handler awaits a dialog; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
 The schedule and the year views do not select or move: items of the schedule open by a click, a tap, Enter or Space, and a day of the year view raises `DayClicked`.  
 Each month of the year view is an ARIA grid named by its title. Tab stops at one day of the year; arrow keys move by a day (Left or Right) or a week (Up or Down), Home and End to the first and last day of the week, Page Up and Page Down by a month within the year, and Enter or Space raises `DayClicked`. With `MonthClicked`, Tab also stops at each month title, and Enter or Space on it raises `MonthClicked`. The date of today has `aria-current="date"` in every view.  
@@ -94,6 +96,7 @@ Wraps HTML of the app, such as a row of a list, so that it can be dragged to a v
 
 Over a view that takes it, a preview shows where it goes: in the look of an item on the time grid, and as a range on days. Elsewhere, a ghost of one lane with `Title` follows the pointer; it has the class `mussel-calendar-drag-ghost` and is added to `body`. When nothing takes the drop, or the drag is cancelled, the ghost returns to the source in 200 ms, or disappears at once with reduced motion or when the source is not shown.  
 On touch, the root gets `data-armed` from the long press until the drag ends, for the look of the app.  
+While a pen is over it, the root gets `data-pen` and does not pan, so the pen drags it as a mouse does.  
 
 ## 📅 MusselMiniMonth
 
@@ -167,6 +170,37 @@ The days a view shows.
 | `Move(view, day, direction, dayCount)` | The date of the previous (`-1`) or next (`1`) page; at the ends of the calendar it stays on the first or last page that `Of` shows, and the month and year views keep the day |
 | `Of(view, day, firstDayOfWeek, dayCount, hiddenDays)`, `Move(view, day, direction, dayCount, hiddenDays)` | The same with `HiddenDays` of the view; `Days` counts and moves `dayCount` days without them |
 | `StartOfWeek(day, firstDayOfWeek)` | The first day of the week of the day, but not before 0001-01-01 |
+
+## 🖼️ Export
+
+`MusselCalendarView` has `ExportSvgAsync(options, cancellationToken)` and `ExportImageAsync(options, cancellationToken)`, which return a `CalendarExportResult`: `Content` (a `Stream` at its start that the app disposes, or `null` when nothing was exported) and `Error` (`CalendarExportError.TooLarge` for an image larger than the canvas of the browser allows). A view that takes no space on the page, such as one inside `display: none`, returns neither.  
+Until JS is attached to the view, and after the view is disposed, both throw `InvalidOperationException`. An export still running when the view is disposed returns a result without `Content` and `Error`.  
+The current `View` is exported as it is shown, at the width of the view on the page, once the renders already queued are drawn; when the same handler changes parameters of the view, call `StateHasChanged` before the export. The time grid of `Day`, `Week` and `Days` is as tall as the exported hours, with every lane of the all-day row, and leaves out the hour labels that do not fit in it, such as 7:00 and 21:00 for the hours from 7 to 21. An item that starts before the exported hours shows its title, time and location from the top of what is left. With `ShowScrollMarks`, the marks of the time grid count the items outside the exported hours. The schedule has every day it has loaded and the year view every month; the month view keeps its size on the page, with its hidden counts. The current time line and today are drawn as shown, and the view on the page does not scroll.  
+The marks of the pointer and the focus, the range being selected, the preview of a drop and the faded look of the item being dragged are left out; an item that waits for the answer to its move is drawn where it is.  
+Classes, styles and `data-*` attributes are not exported: colors, lines and text formats are written as attributes, positions in pixels, gradients such as the stripes of `Tentative` items as shapes, and the HTML of the view as SVG text and shapes, so the SVG looks the same without the CSS and in apps such as Word. The language of the page goes in `xml:lang`, so a generic font such as `sans-serif` is the one of the page.  
+
+| `CalendarSvgExportOptions` | Default | Description |
+|---|---|---|
+| `Hours` | `Items` | `CalendarExportHours` of the time grid: `Items` (from the hour of the start of the first timed item of the shown days to the end of the hour of the last, an hour at least, or the whole day without timed items) or `Visible` (the hours shown on the screen) |
+| `StartHour`, `EndHour` | `null` | The hours of the time grid in place of `Hours`, such as `7` and `21`; used only when both are given, from 0 to 24, with `StartHour` before `EndHour` |
+| `Background` | `Theme` | `CalendarExportBackground`: `Theme` (the background of the view as it shows on the page) or `Transparent` (without it; days off, items and the other colors are drawn) |
+| `EmbedFonts` | `false` | Embeds the fonts the page loaded with `@font-face` and the view uses |
+
+`CalendarImageExportOptions` has the same members except `EmbedFonts` (fonts are always embedded), and also `Format` (`CalendarImageFormat`: `Png` or `Jpeg`, `Png` by default), `Scale` (`1`) and `Quality` (`0.92`, JPEG only). A `Scale` that is not a finite number above 0 counts as `1`, and a `Quality` that is not a number from 0 to 1 counts as `0.92`. JPEG always uses the `Theme` background.  
+The hours apply to `Day`, `Week` and `Days` only. Items over midnight count on each day they show, so one from 22:00 to 2:00 makes `Items` from 0 to 24 when both days are shown.  
+
+## 🖨️ Print
+
+`PrintAsync(options, cancellationToken)` prints the picture of `ExportSvgAsync` with the `Theme` background. It is fitted to one page, and the schedule goes on over pages, broken between days. It returns before the print dialog of the browser opens.  
+The picture is added to the end of `body` as an element with the class `mussel-calendar-print`, shown only in print, with a style that hides the other children of `body` in print; both are removed after the print, or at the next print. The view and the rest of the page stay as they are, so the app needs no print stylesheet.  
+Until JS is attached to the view, and after the view is disposed, it throws `InvalidOperationException`; one still running when the view is disposed returns without printing.  
+
+| `CalendarPrintOptions` | Default | Description |
+|---|---|---|
+| `Hours`, `StartHour`, `EndHour` | `Items`, `null`, `null` | The hours of the time grid, as in the export |
+| `Orientation` | `Auto` | `CalendarPrintOrientation`: `Auto` (`Landscape` when the picture is wider than tall), `Portrait` or `Landscape`, set as `size` of `@page`. The colors, the paper and the margins are chosen in the print dialog |
+
+While the print dialog is open, the browser may stop the scripts of the page. On Interactive Server, a dialog open longer than the server timeout of the client (30 seconds by default) loses the connection, which comes back when the dialog closes; one open longer than `DisconnectedCircuitRetentionPeriod` of the server (3 minutes by default) loses the state of the page.  
 
 ## 🎨 Theme
 

@@ -368,6 +368,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         IsDisposed = true;
+        exporter.Dispose();
         timer?.Dispose();
         await ReleaseAsync().ConfigureAwait(true);
         self?.Dispose();
