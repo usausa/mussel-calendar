@@ -152,6 +152,10 @@ const applyTheme = (element, theme) => {
         element.style.setProperty(name, value);
     }
 };
+const lookOf = (item) => {
+    const { backgroundColor, backgroundImage, color, textDecorationLine, boxShadow } = getComputedStyle(item);
+    return { title: item.querySelector('.mc-event-title, .mc-bar-title')?.textContent, style: { backgroundColor, backgroundImage, color, textDecorationLine, boxShadow } };
+};
 const returnGhost = (ghost, source, from) => {
     const rect = source.isConnected ? source.getBoundingClientRect() : null;
     if (!rect || (rect.width === 0) || (rect.height === 0) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -205,12 +209,10 @@ class Calendar {
         this.onWindowKeyDown = (e) => {
             if ((e.key === 'Escape') && this.drag) {
                 e.preventDefault();
-                if (this.pending) {
-                    this.pending.canceled = true;
-                }
-                this.finish(false);
+                this.cancel();
             }
         };
+        this.onWindowScroll = () => this.update();
         root.addEventListener('pointerdown', this.onPointerDown);
         root.addEventListener('touchstart', this.onTouchStart, { passive: true });
         root.addEventListener('keydown', this.onKeyDown);
@@ -221,9 +223,11 @@ class Calendar {
         root.addEventListener('scroll', this.onScroll, true);
         window.addEventListener('blur', this.onBlur);
         this.lanes = 0;
+        this.watching = 0;
         this.resizeObserver = new ResizeObserver(() => {
             this.fit();
-            this.watch();
+            this.mark();
+            this.more();
         });
         this.resizeObserver.observe(root);
         this.observer = new MutationObserver(() => this.watch());
@@ -287,8 +291,13 @@ class Calendar {
     }
 
     watch() {
-        this.mark();
-        this.more();
+        if (this.watching === 0) {
+            this.watching = requestAnimationFrame(() => {
+                this.watching = 0;
+                this.mark();
+                this.more();
+            });
+        }
     }
 
     scrolled(e) {
@@ -562,8 +571,11 @@ class Calendar {
         const pending = this.pending;
         this.pending = null;
         if (this.drag) {
-            this.drag.x = e.clientX;
-            this.drag.y = e.clientY;
+            if (commit) {
+                this.drag.x = e.clientX;
+                this.drag.y = e.clientY;
+                this.update();
+            }
             this.suppressClick();
             this.finish(commit);
         } else if (pending.canceled) {
@@ -597,15 +609,15 @@ class Calendar {
             return;
         }
         const touch = e.touches[0];
-        this.pending = { ...found, x: touch.clientX, y: touch.clientY, touchId: touch.identifier, touch: true, timer: 0 };
+        this.pending = { ...found, x: touch.clientX, y: touch.clientY, touchId: touch.identifier, touch: true, timer: 0, target: e.target };
         this.pending.timer = setTimeout(() => {
             if (this.pending && !this.drag) {
                 this.begin();
             }
         }, LONG_PRESS_DELAY);
-        document.addEventListener('touchmove', this.onTouchMove, { passive: false });
-        document.addEventListener('touchend', this.onTouchEnd, { passive: false });
-        document.addEventListener('touchcancel', this.onTouchEnd, { passive: false });
+        e.target.addEventListener('touchmove', this.onTouchMove, { passive: false });
+        e.target.addEventListener('touchend', this.onTouchEnd, { passive: false });
+        e.target.addEventListener('touchcancel', this.onTouchEnd, { passive: false });
         document.addEventListener('contextmenu', preventDefault, true);
     }
 
@@ -641,6 +653,7 @@ class Calendar {
         if (dragging) {
             this.drag.x = touch.clientX;
             this.drag.y = touch.clientY;
+            this.update();
         }
         this.clearTouch();
         if (e.cancelable) {
@@ -654,13 +667,15 @@ class Calendar {
     }
 
     clearTouch() {
-        if (this.pending?.touch) {
-            clearTimeout(this.pending.timer);
-            this.pending = null;
+        if (!this.pending?.touch) {
+            return;
         }
-        document.removeEventListener('touchmove', this.onTouchMove, { passive: false });
-        document.removeEventListener('touchend', this.onTouchEnd, { passive: false });
-        document.removeEventListener('touchcancel', this.onTouchEnd, { passive: false });
+        const { timer, target } = this.pending;
+        this.pending = null;
+        clearTimeout(timer);
+        target.removeEventListener('touchmove', this.onTouchMove, { passive: false });
+        target.removeEventListener('touchend', this.onTouchEnd, { passive: false });
+        target.removeEventListener('touchcancel', this.onTouchEnd, { passive: false });
         document.removeEventListener('contextmenu', preventDefault, true);
     }
 
@@ -677,6 +692,7 @@ class Calendar {
             d.id = p.item.dataset.id;
             d.start = p.item.dataset.start ? parse(p.item.dataset.start) : null;
             d.end = p.item.dataset.end ? parse(p.item.dataset.end) : null;
+            d.look = lookOf(p.item);
         }
         if (d.kind === 'move-time') {
             const at = this.timeAt(p.x, p.y, (v) => v);
@@ -699,6 +715,7 @@ class Calendar {
         }
         document.body.style.userSelect = 'none';
         window.addEventListener('keydown', this.onWindowKeyDown, true);
+        window.addEventListener('scroll', this.onWindowScroll, true);
         this.aimDrag(d);
         this.frame = requestAnimationFrame(() => this.tick());
         this.update();
@@ -767,6 +784,12 @@ class Calendar {
 
     update() {
         const d = this.drag;
+        const column = d.anchor?.column ?? d.column;
+        const shown = column ? column.element.isConnected : this.root.querySelector(d.kind === 'move-time' ? '.mc-column' : '.mc-cell') !== null;
+        if (!shown) {
+            this.cancel();
+            return;
+        }
         const zone = this.zoneAt(d.x, d.y);
         if ((d.kind === 'create-time') && d.anchor) {
             d.anchor.column.rect = d.anchor.column.element.getBoundingClientRect();
@@ -803,7 +826,7 @@ class Calendar {
             const start = base + (Math.round((at.minutes - d.grab - base) / this.slot) * this.slot);
             const length = d.end - d.start;
             d.result = { start, end: start + length, allDay: false, resource: at.column.element.dataset.resource ?? null };
-            this.showTime(at.column, start - base, Math.min(start - base + length, 1440), d.item);
+            this.showTime(at.column, start - base, Math.min(start - base + length, 1440), d.look);
         } else if (d.kind === 'move-day') {
             if (zone === 'time') {
                 const at = this.timeAt(d.x, d.y, Math.floor);
@@ -811,7 +834,7 @@ class Calendar {
                     const length = d.start === null ? this.defaultMinutes : d.end - d.start;
                     d.result = { start: at.minutes, end: at.minutes + length, allDay: false, convert: true, resource: at.column.element.dataset.resource ?? null };
                     const base = dayStart(at.column.element.dataset.date);
-                    this.showTime(at.column, at.minutes - base, Math.min(at.minutes - base + length, 1440), d.item);
+                    this.showTime(at.column, at.minutes - base, Math.min(at.minutes - base + length, 1440), d.look);
                 }
                 return;
             }
@@ -830,11 +853,11 @@ class Calendar {
             const base = dayStart(d.column.element.dataset.date);
             const end = Math.max(base + this.minuteIn(d.column, d.y, Math.ceil), d.start + this.slot);
             d.result = { start: d.start, end, allDay: false };
-            this.showTime(d.column, Math.max(d.start - base, 0), end - base, d.item);
+            this.showTime(d.column, Math.max(d.start - base, 0), end - base, d.look);
         }
     }
 
-    preview(index, item) {
+    preview(index, look) {
         while (this.previews.length <= index) {
             const element = document.createElement('div');
             element.className = 'mc-preview';
@@ -847,17 +870,16 @@ class Calendar {
         }
         const element = this.previews[index];
         element.style.display = 'block';
-        const style = item instanceof Element ? getComputedStyle(item) : null;
-        const look = (item && !style) ? item : null;
-        element.classList.toggle('mc-preview-range', !item);
-        element.classList.toggle('mc-preview-item', look !== null);
+        const style = look?.style;
+        element.classList.toggle('mc-preview-range', !look);
+        element.classList.toggle('mc-preview-item', !!look && !style);
         element.style.setProperty('--mc-color', look?.color ?? '');
         element.style.backgroundColor = style?.backgroundColor ?? '';
         element.style.backgroundImage = style?.backgroundImage ?? '';
         element.style.color = style?.color ?? '';
         element.style.textDecorationLine = style?.textDecorationLine ?? '';
         element.style.setProperty('--mc-preview-edge', (style && (style.boxShadow !== 'none')) ? style.boxShadow : '');
-        element.textContent = style ? (item.querySelector('.mc-event-title, .mc-bar-title')?.textContent ?? '') : (look?.title ?? '');
+        element.textContent = look?.title ?? '';
         return element;
     }
 
@@ -867,12 +889,12 @@ class Calendar {
         }
     }
 
-    showTime(column, start, end, item) {
+    showTime(column, start, end, look) {
         const body = this.root.querySelector('.mc-body').getBoundingClientRect();
         const ppm = this.hourHeight / 60;
         const top = Math.max(column.rect.top + (start * ppm), body.top);
         const bottom = Math.min(column.rect.top + (end * ppm), body.bottom);
-        const element = this.preview(0, item);
+        const element = this.preview(0, look);
         Object.assign(element.style, {
             left: `${column.rect.left + 1}px`,
             top: `${top}px`,
@@ -912,11 +934,19 @@ class Calendar {
         this.hidePreviews(index);
     }
 
+    cancel() {
+        if (this.pending) {
+            this.pending.canceled = true;
+        }
+        this.finish(false);
+    }
+
     finish(commit) {
         const d = this.drag;
         this.drag = null;
         cancelAnimationFrame(this.frame);
         window.removeEventListener('keydown', this.onWindowKeyDown, true);
+        window.removeEventListener('scroll', this.onWindowScroll, true);
         document.body.style.userSelect = '';
         const r = d?.result;
         let call = null;
@@ -1113,6 +1143,7 @@ class Calendar {
     dispose() {
         calendars.delete(this.root);
         this.closed = true;
+        cancelAnimationFrame(this.watching);
         if (this.drag) {
             this.finish(false);
         }
@@ -1238,6 +1269,11 @@ class DragSource {
                 cancel();
             }
         };
+        const scroll = () => {
+            if (dragging) {
+                this.move(this.carry.x, this.carry.y);
+            }
+        };
         const end = () => {
             clearTimeout(timer);
             this.armed = false;
@@ -1251,6 +1287,7 @@ class DragSource {
             window.removeEventListener('pointercancel', cancel);
             window.removeEventListener('blur', cancel);
             window.removeEventListener('keydown', key, true);
+            window.removeEventListener('scroll', scroll, true);
             window.removeEventListener('contextmenu', block, true);
         };
         this.stop = end;
@@ -1260,6 +1297,7 @@ class DragSource {
         window.addEventListener('pointercancel', cancel);
         window.addEventListener('blur', cancel);
         window.addEventListener('keydown', key, true);
+        window.addEventListener('scroll', scroll, true);
         if (touch) {
             window.addEventListener('contextmenu', block, true);
         }
@@ -1382,7 +1420,9 @@ class MiniMonth {
     }
 
     focus() {
-        this.root.querySelector('td[tabindex="0"]')?.focus();
+        if (this.root.contains(document.activeElement)) {
+            this.root.querySelector('td[tabindex="0"]')?.focus();
+        }
     }
 
     dispose() {

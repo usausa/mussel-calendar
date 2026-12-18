@@ -84,6 +84,22 @@ internal static class CalendarLayout
         return (item.Start <= start) && (item.End >= start.AddDays(1));
     }
 
+    public static List<CalendarItem> InRange(IReadOnlyList<CalendarItem> items, CalendarRange range)
+    {
+        var start = range.Start.ToDateTime(TimeOnly.MinValue);
+        var end = range.End.ToDateTime(TimeOnly.MinValue);
+        var result = new List<CalendarItem>();
+        foreach (var item in items)
+        {
+            if ((item.Start < end) && ((item.End > start) || (item.Start >= start)))
+            {
+                result.Add(item);
+            }
+        }
+
+        return result;
+    }
+
     public static List<ScheduleDay> BuildSchedule(IReadOnlyList<CalendarItem> items, CalendarRange range)
     {
         var days = new List<CalendarItem>?[range.Days];
@@ -191,26 +207,29 @@ internal static class CalendarLayout
 
         spans.Sort(CompareSpans);
 
-        var lanes = new List<bool[]>();
+        var laneEnds = new List<int>();
         var result = new List<BarSegment>();
         foreach (var span in spans)
         {
-            var lane = lanes.FindIndex(used => IsFree(used, span.Column, span.End));
-            if (lane < 0)
+            var lane = 0;
+            while ((lane < laneEnds.Count) && (laneEnds[lane] > span.Column))
             {
-                lanes.Add(new bool[days.Count]);
-                lane = lanes.Count - 1;
+                lane++;
             }
 
-            for (var i = span.Column; i < span.End; i++)
+            if (lane == laneEnds.Count)
             {
-                lanes[lane][i] = true;
+                laneEnds.Add(span.End);
+            }
+            else
+            {
+                laneEnds[lane] = span.End;
             }
 
             result.Add(new BarSegment(span.Item, span.Column, span.End - span.Column, lane, span.IsStart, span.IsEnd));
         }
 
-        laneCount = lanes.Count;
+        laneCount = laneEnds.Count;
         return result;
     }
 
@@ -316,19 +335,6 @@ internal static class CalendarLayout
         }
 
         return compare == 0 ? a.Order.CompareTo(b.Order) : compare;
-    }
-
-    private static bool IsFree(bool[] used, int start, int end)
-    {
-        for (var i = start; i < end; i++)
-        {
-            if (used[i])
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private static void Place(List<Piece> pieces, int day, CalendarOverlapMode overlapMode, List<TimedSegment> result)

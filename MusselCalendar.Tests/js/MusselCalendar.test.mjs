@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, changesAnItem, dropDays, format, isMoveKey, minutesOf, nearestOutside, needsMore, neighborResource, outsideOf, revealOf, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
+import { addDays, addMonths, attachMiniMonth, changesAnItem, dropDays, format, isMoveKey, minutesOf, nearestOutside, needsMore, neighborResource, outsideOf, revealOf, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
 
 const key = (date, name, cellIndex = 0, shiftKey = false) => targetOf({ dataset: { date }, cellIndex }, { key: name, shiftKey });
 
@@ -121,4 +121,21 @@ test('the schedule asks for more days when less than a view is left below', () =
     assert.equal(needsMore(1349, 200, 597), true);
     assert.equal(needsMore(500, 0, 597), true);
     assert.equal(needsMore(0, 0, 0), false);
+});
+
+test('a small month moves the focus only while it has it', () => {
+    const inside = {};
+    let moved = 0;
+    const root = { dataset: {}, addEventListener: () => { }, contains: (node) => node === inside, querySelector: () => ({ focus: () => { moved++; } }) };
+    const month = attachMiniMonth(root, {});
+    try {
+        globalThis.document = { activeElement: {} };
+        month.focus();
+        assert.equal(moved, 0);
+        globalThis.document = { activeElement: inside };
+        month.focus();
+        assert.equal(moved, 1);
+    } finally {
+        delete globalThis.document;
+    }
 });

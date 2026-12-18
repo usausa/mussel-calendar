@@ -6,6 +6,10 @@ public sealed class CalendarLayoutTests
 {
     private static readonly DateOnly Monday = new(2026, 11, 9);
 
+    private static readonly int[] Lengths = [-6, 0, 1, 6, 24, 30, 72];
+
+    private static readonly bool[] Kinds = [false, true];
+
     [Fact]
     public void TimedItemEndingAtMidnightStaysOnOneDay()
     {
@@ -238,6 +242,61 @@ public sealed class CalendarLayoutTests
         Assert.Equal(2, lanes);
         Assert.Equal([("trip", 1, 0, true, false), ("trip", 3, 0, false, true), ("single", 3, 1, true, true)], bars.Select(static x => (x.Item.Id, x.Column, x.Lane, x.IsStart, x.IsEnd)));
         Assert.All(bars, static x => Assert.Equal((1, "r2"), (x.Span, x.Resource?.Id)));
+    }
+
+    [Fact]
+    public void TheRangeTakesTheItemsThatReachIntoIt()
+    {
+        CalendarItem[] items =
+        [
+            Timed("before", Monday, -2, -1),
+            Timed("until", Monday, -2, 0),
+            Timed("into", Monday, -2, 1),
+            Timed("at", Monday, 0, 0),
+            Timed("inside", Monday, 9, 10),
+            Timed("last", Monday, 23, 26),
+            Timed("next", Monday, 24, 25)
+        ];
+
+        Assert.Equal(["into", "at", "inside", "last"], CalendarLayout.InRange(items, new CalendarRange(Monday, Monday.AddDays(1))).Select(static x => x.Id));
+    }
+
+    [Fact]
+    public void ItemsOutOfTheRangeDoNotChangeItsLayout()
+    {
+        var range = new CalendarRange(Monday, Monday.AddDays(7));
+        var days = CalendarLayout.DaysOf(range.Start, range.Days);
+        var items = Around(Monday);
+
+        var shown = CalendarLayout.InRange(items, range);
+
+        Assert.InRange(shown.Count, 1, items.Count - 1);
+        Assert.Equal(CalendarLayout.BuildTimed(items, days, 15, CalendarOverlapMode.Columns), CalendarLayout.BuildTimed(shown, days, 15, CalendarOverlapMode.Columns));
+        Assert.Equal(CalendarLayout.BuildMonthWeek(items, days, 3).More, CalendarLayout.BuildMonthWeek(shown, days, 3).More);
+        Assert.Equal(CalendarLayout.BuildMonthWeek(items, days, 3).Bars, CalendarLayout.BuildMonthWeek(shown, days, 3).Bars);
+        Assert.Equal(CalendarLayout.CountDays(items, range), CalendarLayout.CountDays(shown, range));
+        Assert.Equal(CalendarLayout.BuildSchedule(items, range).SelectMany(static x => x.Items, static (day, item) => (day.Date, item.Id)), CalendarLayout.BuildSchedule(shown, range).SelectMany(static x => x.Items, static (day, item) => (day.Date, item.Id)));
+    }
+
+    [Fact]
+    public void EachBarTakesTheFirstLaneFreeOfTheBarsBeforeIt()
+    {
+        var bars = CalendarLayout.BuildBars(Around(Monday), CalendarLayout.DaysOf(Monday, 7), out var lanes);
+
+        Assert.Equal(lanes, bars.Max(static x => x.Lane) + 1);
+        Assert.All(bars.Index(), x => Assert.Equal(Enumerable.Range(0, lanes).First(lane => !bars.Take(x.Index).Any(y => (y.Lane == lane) && (y.Column < x.Item.Column + x.Item.Span) && (x.Item.Column < y.Column + y.Span))), x.Item.Lane));
+    }
+
+    private static List<CalendarItem> Around(DateOnly day)
+    {
+        var start = day.ToDateTime(TimeOnly.MinValue);
+        return
+        [
+            .. from hour in Enumerable.Range(-12, 52)
+               from length in Lengths
+               from allDay in Kinds
+               select new CalendarItem { Id = $"{hour}/{length}/{allDay}", Title = "item", Start = start.AddHours(6 * hour), End = start.AddHours((6 * hour) + length), AllDay = allDay }
+        ];
     }
 
     private static CalendarItem Timed(string id, DateOnly day, double startHour, double endHour)

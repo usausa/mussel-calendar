@@ -58,6 +58,65 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         Assert.True(await sample.Page.EvaluateAsync<bool>("id => window.kept.isConnected && (window.kept.dataset.id === id)", id));
     }
 
+    [Theory]
+    [InlineData("週", ".mc-column")]
+    [InlineData("月", ".mc-week")]
+    public async Task ColumnsAndWeeksKeepTheirElementsOnlyWhileTheirDaysStay(string view, string css)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync(view);
+        var first = sample.Calendar.Locator(css).First;
+        await Expect(first).ToBeVisibleAsync();
+        await first.EvaluateAsync("element => { window.kept = element; }");
+
+        await page.GetByLabel("仕事").UncheckAsync();
+        await Expect(sample.Item("研修")).ToHaveCountAsync(0);
+        Assert.True(await page.EvaluateAsync<bool>("() => window.kept.isConnected"));
+
+        var date = await sample.Calendar.Locator("[data-date]").First.GetAttributeAsync("data-date") ?? string.Empty;
+        await page.GetByRole(AriaRole.Button, new() { Name = "次へ" }).ClickAsync();
+        await Expect(sample.Calendar.Locator("[data-date]").First).Not.ToHaveAttributeAsync("data-date", date);
+        Assert.False(await page.EvaluateAsync<bool>("() => window.kept.isConnected"));
+    }
+
+    [Theory]
+    [InlineData("週", ".mc-column")]
+    [InlineData("月", ".mc-week")]
+    [InlineData("年", ".mc-year-day")]
+    [InlineData("スケジュール", ".mc-schedule-day")]
+    public async Task MovingThePageParsesNoMarkup(string view, string css)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await page.Locator("select[aria-label='スクロールの外の予定']").SelectOptionAsync("1");
+        await sample.ShowAsync(view);
+        await Expect(sample.Calendar.Locator(css).First).ToBeVisibleAsync();
+        await page.EvaluateAsync(
+            """
+            () => {
+                const root = document.querySelector('.mussel-calendar');
+                window.page = () => `${root.querySelector('[data-date]')?.dataset.date} ${root.textContent}`;
+                window.shown = window.page();
+                const { get, set } = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+                window.parsed = [];
+                Object.defineProperty(Element.prototype, 'innerHTML', {
+                    configurable: true,
+                    get,
+                    set(value) {
+                        window.parsed.push(value);
+                        set.call(this, value);
+                    }
+                });
+            }
+            """);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "次へ" }).ClickAsync();
+        await page.WaitForFunctionAsync("() => window.page() !== window.shown");
+
+        Assert.Empty(await page.EvaluateAsync<string[]>("() => window.parsed"));
+    }
+
     [Fact]
     public async Task HoldingATouchNearTheEdgeDoesNotScroll()
     {
@@ -268,6 +327,127 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         Assert.Equal(0, await page.EvaluateAsync<int>("() => window.sent.length"));
         await Expect(lunch).ToHaveAttributeAsync("data-start", start);
         await Expect(page.Locator(".app-popup")).ToHaveCountAsync(0);
+    }
+
+    [Theory]
+    [InlineData("move", false, 15, 16)]
+    [InlineData("move", true, 15, 16)]
+    [InlineData("resize", false, 12, 16)]
+    [InlineData("resize", true, 12, 16)]
+    [InlineData("select", false, 7, 10.25)]
+    [InlineData("select", true, 7, 10.25)]
+    public async Task ADragFollowsTheTimeGridScrolledUnderAStillPointer(string kind, bool window, double top, double bottom)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var (start, hour) = await HoldInTheWeekAsync(sample, kind);
+
+        if (window)
+        {
+            await page.EvaluateAsync("hour => { document.body.insertAdjacentHTML('beforeend', '<div style=\"height: 50vh\"></div>'); window.scrollTo(0, 2 * hour); }", hour);
+        }
+        else
+        {
+            await page.Mouse.WheelAsync(0, 2 * hour);
+        }
+
+        await page.WaitForFunctionAsync(
+            """
+            ([hour, top, bottom]) => {
+                const preview = document.querySelector('.mc-preview').getBoundingClientRect();
+                const column = document.querySelector('.mussel-calendar .mc-column').getBoundingClientRect();
+                return (Math.abs(((preview.top - column.top) / hour) - top) < 0.05) && (Math.abs(((preview.bottom - column.top) / hour) - bottom) < 0.05);
+            }
+            """,
+            new[] { hour, top, bottom },
+            new() { Timeout = 5_000 });
+        await page.Mouse.UpAsync();
+
+        await page.WaitForFunctionAsync("() => window.sent.length === 1");
+        Assert.Equal(start.Date.AddHours(kind == "move" ? top : bottom).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture), await page.EvaluateAsync<string>("() => window.sent[0][1]"));
+    }
+
+    [Fact]
+    public async Task ScrollingAfterADragEndsRaisesNoErrors()
+    {
+        var sample = await OpenAsync("server");
+        await HoldInTheWeekAsync(sample, "move");
+        await sample.Page.Mouse.UpAsync();
+
+        Assert.Empty(await sample.ErrorsOnScrollAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnItemHeldWhileTheWeekChangesIsPlacedInTheNewWeekByAStillPointer(bool touch)
+    {
+        var sample = await OpenAsync("server", touch);
+        var page = sample.Page;
+        var finger = touch ? await page.Context.NewCDPSessionAsync(page) : null;
+        var (start, hour) = await HoldInTheWeekAsync(sample, "move", finger);
+        var day = start.Date.AddDays(7);
+
+        await PressByScriptAsync(page.GetByRole(AriaRole.Button, new() { Name = "次へ" }));
+        await Expect(sample.Calendar.Locator(".mc-column").Nth(2)).ToHaveAttributeAsync("data-date", day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        var slots = await page.EvaluateAsync<int>("hour => Math.round((document.querySelector('.mc-preview').getBoundingClientRect().top - document.querySelector('.mussel-calendar .mc-column').getBoundingClientRect().top) / (hour / 4))", hour);
+        await ReleaseAsync(page, finger);
+
+        await Expect(sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" })).ToHaveAttributeAsync("data-start", day.AddMinutes(15 * slots).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task TheDragPreviewKeepsTheLookOfItsItemWhenTheWeekChanges()
+    {
+        const string look = "() => { const preview = document.querySelector('.mc-preview'); const style = getComputedStyle(preview); return [preview.textContent, style.backgroundColor, style.color, style.boxShadow]; }";
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        var (start, _) = await HoldInTheWeekAsync(sample, "move");
+        var before = await page.EvaluateAsync<string[]>(look);
+
+        await PressByScriptAsync(page.GetByRole(AriaRole.Button, new() { Name = "次へ" }));
+        await Expect(sample.Calendar.Locator(".mc-column").Nth(2)).ToHaveAttributeAsync("data-date", start.Date.AddDays(7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        await page.Mouse.MoveAsync(640, 500, new() { Steps = 2 });
+        var after = await page.EvaluateAsync<string[]>(look);
+        await page.Keyboard.PressAsync("Escape");
+        await page.Mouse.UpAsync();
+
+        Assert.Equal("ランチ", before[0]);
+        Assert.Equal(before, after);
+    }
+
+    [Theory]
+    [InlineData("resize", "次へ", false, false)]
+    [InlineData("resize", "次へ", true, false)]
+    [InlineData("select", "次へ", false, false)]
+    [InlineData("select", "次へ", true, false)]
+    [InlineData("select", "次へ", true, true)]
+    [InlineData("move", "月", false, false)]
+    [InlineData("move", "月", true, false)]
+    [InlineData("move", "スケジュール", true, false)]
+    [InlineData("shift", "スケジュール", true, false)]
+    public async Task ADragWhosePlaceLeavesTheViewIsCanceled(string kind, string button, bool still, bool touch)
+    {
+        var sample = await OpenAsync("server", touch);
+        var page = sample.Page;
+        var finger = touch ? await page.Context.NewCDPSessionAsync(page) : null;
+        await HoldInTheWeekAsync(sample, kind, finger);
+        var column = sample.Calendar.Locator(".mc-column").First;
+        var date = await column.GetAttributeAsync("data-date") ?? string.Empty;
+
+        await PressByScriptAsync(button == "次へ" ? page.GetByRole(AriaRole.Button, new() { Name = button }) : page.GetByRole(AriaRole.Checkbox, new() { Name = button, Exact = true }));
+        await Expect(sample.Calendar.Locator($".mc-column[data-date='{date}']")).ToHaveCountAsync(0);
+        if (!still)
+        {
+            await page.Mouse.MoveAsync(640, 500, new() { Steps = 2 });
+            await Expect(sample.Previews).ToHaveCountAsync(0);
+        }
+
+        await ReleaseAsync(page, finger);
+
+        await Expect(sample.Previews).ToHaveCountAsync(0);
+        await page.EvaluateAsync("() => new Promise(resolve => setTimeout(resolve, 300))");
+        Assert.Equal(0, await page.EvaluateAsync<int>("() => window.sent.length"));
     }
 
     [Fact]
@@ -1453,6 +1633,81 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await page.WaitForFunctionAsync($"() => {{ const list = document.querySelector('.mussel-calendar .mc-schedule'); return (list !== null) && (list !== window.kept) && {settled}; }}");
         Assert.Equal(0, await list.EvaluateAsync<double>("list => list.scrollTop"));
     }
+
+    [Fact]
+    public async Task MarksAreCountedAgainWhenTheHeightOfTheTimeGridChanges()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await page.Locator("select[aria-label='スクロールの外の予定']").SelectOptionAsync("1");
+        await sample.ShowAsync("週");
+        await sample.Calendar.Locator(".mc-body").EvaluateAsync("body => { body.scrollTop = 0; }");
+        var marks = sample.Calendar.Locator(".mc-mark[data-count]");
+        await Expect(marks).Not.ToHaveCountAsync(0);
+
+        await page.SetViewportSizeAsync(1280, 1800);
+        await Expect(marks).ToHaveCountAsync(0);
+
+        await page.SetViewportSizeAsync(1280, 900);
+        await Expect(marks).Not.ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task TheScheduleAddsDaysWhenItsHeightGrows()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.CountCallsAsync("OnScheduleEndAsync");
+        await sample.ShowAsync("スケジュール");
+        await page.WaitForFunctionAsync("() => { const list = document.querySelector('.mussel-calendar .mc-schedule'); return (list !== null) && (window.answered === window.sent.length) && ((list.scrollHeight - list.clientHeight) >= list.clientHeight); }");
+        var days = await sample.Calendar.Locator(".mc-schedule-day").CountAsync();
+
+        await page.SetViewportSizeAsync(1280, 3000);
+
+        await page.WaitForFunctionAsync("days => document.querySelectorAll('.mussel-calendar .mc-schedule-day').length > days", days);
+    }
+
+    private static async Task<(DateTime Start, float Hour)> HoldInTheWeekAsync(SamplePage sample, string kind, ICDPSession? finger = null)
+    {
+        var page = sample.Page;
+        await sample.ShowAsync("週").ConfigureAwait(true);
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync().ConfigureAwait(true);
+        var start = DateTime.ParseExact(await lunch.GetAttributeAsync("data-start").ConfigureAwait(true) ?? string.Empty, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+        var hour = await lunch.EvaluateAsync<float>("item => { const hour = item.closest('.mc-column').getBoundingClientRect().height / 24; item.closest('.mc-body').scrollTop = 4 * hour; return hour; }").ConfigureAwait(true);
+        var item = kind switch
+        {
+            "resize" => lunch.Locator(".mc-resize"),
+            "shift" => sample.Calendar.Locator(".mc-allday .mc-bar", new() { HasText = "研修" }).First,
+            _ => lunch
+        };
+        var box = await item.BoundingBoxAsync().ConfigureAwait(true) ?? throw new InvalidOperationException("The item is not shown.");
+        var (x, y) = (box.X + (box.Width / 2), kind == "select" ? box.Y - (4.9f * hour) : box.Y + (box.Height / 2));
+        var (right, down) = kind == "shift" ? (box.Width, 0f) : (0f, hour);
+        await sample.CountCallsAsync("OnMoveAsync", "OnResizeAsync", "OnSelectAsync", "OnShiftAsync").ConfigureAwait(true);
+        if (finger is null)
+        {
+            await page.Mouse.MoveAsync(x, y).ConfigureAwait(true);
+            await page.Mouse.DownAsync().ConfigureAwait(true);
+            await page.Mouse.MoveAsync(x + right, y + down, new() { Steps = 5 }).ConfigureAwait(true);
+        }
+        else
+        {
+            await TouchAsync(finger, "touchStart", (x, y)).ConfigureAwait(true);
+            await Expect(sample.Previews).ToHaveCountAsync(1).ConfigureAwait(true);
+            await TouchAsync(finger, "touchMove", (x + right, y + down)).ConfigureAwait(true);
+        }
+
+        await Expect(sample.Previews).ToHaveCountAsync(1).ConfigureAwait(true);
+        return (start, hour);
+    }
+
+    private static Task ReleaseAsync(IPage page, ICDPSession? finger) => finger is null ? page.Mouse.UpAsync() : TouchAsync(finger, "touchEnd");
+
+    private static async Task TouchAsync(ICDPSession finger, string type, params (float X, float Y)[] points) =>
+        await finger.SendAsync("Input.dispatchTouchEvent", new() { ["type"] = type, ["touchPoints"] = points.Select(static x => new Dictionary<string, object> { ["x"] = x.X, ["y"] = x.Y }).ToArray() }).ConfigureAwait(true);
+
+    private static async Task PressByScriptAsync(ILocator button) => await button.EvaluateAsync("button => button.click()").ConfigureAwait(true);
 
     private async Task<SamplePage> OpenAsync(string mode, bool touch = false, bool clock = false) =>
         opened = await app.OpenAsync(string.Empty, mode, touch, clock).ConfigureAwait(true);

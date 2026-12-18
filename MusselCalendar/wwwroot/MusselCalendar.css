@@ -360,7 +360,7 @@
 .mussel-calendar .mc-event[data-response='tentative'],
 .mussel-calendar .mc-bar[data-response='tentative']:not(.mc-chip) {
     background-color: color-mix(in srgb, var(--mc-edge) 20%, var(--mussel-calendar-background));
-    background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--mc-edge) 35%, transparent) 0 2px, transparent 2px 7px);
+    background-image: repeating-linear-gradient(-45deg in srgb, color-mix(in srgb, var(--mc-edge) 35%, transparent) 0 2px, transparent 2px 7px);
     color: var(--mussel-calendar-text);
 }
 
@@ -378,7 +378,7 @@
 }
 
 .mussel-calendar [data-response='tentative'] .mc-dot {
-    background-image: repeating-linear-gradient(-45deg, transparent 0 1.5px, var(--mussel-calendar-background) 1.5px 3px);
+    background-image: repeating-linear-gradient(-45deg in srgb, transparent 0 1.5px, var(--mussel-calendar-background) 1.5px 3px);
 }
 
 .mussel-calendar .mc-event:focus-visible,

@@ -796,6 +796,59 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public void EveryLineOfTheTimeMovesEachMinuteWithoutDrawingTheRest()
+    {
+        var clock = new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.Zero) };
+        var marks = 0;
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Resources, [new CalendarResource { Id = "a", Title = "A" }, new CalendarResource { Id = "b", Title = "B" }])
+            .Add(static p => p.TimeProvider, clock)
+            .Add(static p => p.DayMark, _ =>
+            {
+                marks++;
+                return null;
+            }));
+        Assert.Equal(["top: 480px", "top: 480px"], Lines(cut));
+        var drawn = marks;
+
+        clock.Now = clock.Now.AddMinutes(1);
+        clock.Fire();
+
+        cut.WaitForAssertion(() => Assert.Equal(["top: 480.8px", "top: 480.8px"], Lines(cut)));
+        Assert.Equal(drawn, marks);
+
+        cut.Render(static parameters => parameters.Add(static p => p.Date, Thursday.AddDays(7)));
+        Assert.Empty(Lines(cut));
+        clock.Now = clock.Now.AddMinutes(1);
+        clock.Fire();
+        cut.Render(static parameters => parameters.Add(static p => p.Date, Thursday));
+        Assert.Equal(["top: 481.6px", "top: 481.6px"], Lines(cut));
+
+        static IEnumerable<string?> Lines(IRenderedComponent<MusselCalendarView> cut) => cut.FindAll(".mc-now").Select(static x => x.GetAttribute("style"));
+    }
+
+    [Fact]
+    public async Task ItemsWithTheSameIdAreAllShownInEveryViewAndInAddedDays()
+    {
+        var later = Thursday.AddDays(40);
+        CalendarItem[] items = [OnDay("same", Thursday), OnDay("same", Thursday), OnDay("again", later), OnDay("again", later)];
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.MonthLanes, 3)
+            .Add(static p => p.Items, items));
+        Assert.Equal(2, cut.FindAll("[data-id='same']").Count);
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Month));
+        Assert.Equal(2, cut.FindAll("[data-id='same']").Count);
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Schedule));
+        Assert.Equal(2, cut.FindAll("[data-id='same']").Count);
+
+        await cut.InvokeAsync(new CalendarScriptBridge(cut.Instance).OnScheduleEndAsync);
+
+        Assert.Equal(2, cut.FindAll("[data-id='again']").Count);
+    }
+
+    [Fact]
     public async Task FixedLanesIgnoreFitting()
     {
         CalendarItem[] items = [Item("a", 9, 10), Item("b", 10, 11), Item("c", 11, 12), Item("d", 12, 13)];

@@ -15,6 +15,16 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private const string DateTimeFormat = "yyyy-MM-dd'T'HH:mm:ss";
 
+    private const string DotClass = "mc-dot";
+
+    private const string ResizeClass = "mc-resize";
+
+    private const string MarkUpClass = "mc-mark mc-mark-up";
+
+    private const string MarkDownClass = "mc-mark mc-mark-down";
+
+    private const string BlankClass = "mc-year-blank";
+
     private const int ShortHeight = 36;
 
     private const int FallbackLanes = 3;
@@ -48,6 +58,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private ITimer? timer;
 
     private CalendarRange range;
+
+    private List<CalendarItem> shownItems = [];
 
     private List<DateOnly> shownDays = [];
 
@@ -217,6 +229,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
+    internal event Action? MinutePassed;
+
     internal CultureInfo FormatCulture { get; private set; } = CultureInfo.CurrentCulture;
 
     internal bool IsDisposed { get; private set; }
@@ -268,6 +282,13 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         }
     }
 
+    private RenderFragment NowLine => builder =>
+    {
+        builder.OpenComponent<CalendarNowLine>(0);
+        builder.AddComponentParameter(1, nameof(CalendarNowLine.View), this);
+        builder.CloseComponent();
+    };
+
     protected override void OnInitialized()
     {
         var second = Clock.GetLocalNow().Second;
@@ -284,7 +305,6 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             FormatCulture = CalendarCulture.Gregorian(culture);
         }
 
-        FindRepeatedIds();
         range = CalendarRange.Of(View, Date, FirstDayOfWeek, DayCount, HiddenDays);
         if ((View != CalendarViewKind.Schedule) || (range.Start != scheduleStart))
         {
@@ -298,6 +318,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         }
 
         shownDays = CalendarLayout.DaysOf(range.Start, range.Days, View is CalendarViewKind.Week or CalendarViewKind.Days ? HiddenDays : null);
+        FindShownItems();
         weeks.Clear();
         columns = [];
         allDayBars = [];
@@ -312,17 +333,17 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
                 BuildMonth();
                 break;
             case CalendarViewKind.Schedule:
-                schedule = CalendarLayout.BuildSchedule(Items, range);
+                schedule = CalendarLayout.BuildSchedule(shownItems, range);
                 break;
             case CalendarViewKind.Year:
-                dayCounts = CalendarLayout.CountDays(Items, range);
+                dayCounts = CalendarLayout.CountDays(shownItems, range);
                 break;
             default:
                 columns = CalendarLayout.ColumnsOf(shownDays, Resources);
                 allDayBars = HasResources
-                    ? CalendarLayout.BuildResourceBars([.. Items.Where(CalendarLayout.InAllDayLane)], shownDays, Resources, out allDayLanes)
-                    : CalendarLayout.BuildBars(Items.Where(CalendarLayout.InAllDayLane), shownDays, out allDayLanes);
-                timed = CalendarLayout.BuildTimed(Items, columns, Slot, OverlapMode);
+                    ? CalendarLayout.BuildResourceBars([.. shownItems.Where(CalendarLayout.InAllDayLane)], shownDays, Resources, out allDayLanes)
+                    : CalendarLayout.BuildBars(shownItems.Where(CalendarLayout.InAllDayLane), shownDays, out allDayLanes);
+                timed = CalendarLayout.BuildTimed(shownItems, columns, Slot, OverlapMode);
                 break;
         }
     }
@@ -519,7 +540,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         weeks.Clear();
         for (var start = range.Start; start < range.End; start = start.AddDays(7))
         {
-            weeks.Add(CalendarLayout.BuildMonthWeek(Items, CalendarLayout.DaysOf(start, 7, HiddenDays), Lanes));
+            var items = CalendarLayout.InRange(shownItems, new CalendarRange(start, start.AddDays(7)));
+            weeks.Add(CalendarLayout.BuildMonthWeek(items, CalendarLayout.DaysOf(start, 7, HiddenDays), Lanes));
         }
     }
 
@@ -566,7 +588,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         var end = DateOnly.FromDayNumber(Math.Min(range.End.DayNumber + CalendarRange.ScheduleDays, DateOnly.MaxValue.DayNumber));
         scheduleEnd = end;
         range = new CalendarRange(range.Start, end);
-        schedule = CalendarLayout.BuildSchedule(Items, range);
+        FindShownItems();
+        schedule = CalendarLayout.BuildSchedule(shownItems, range);
         await ScheduleExtended.InvokeAsync(range).ConfigureAwait(true);
         if (scheduleEnd == end)
         {
@@ -580,8 +603,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         _ = InvokeAsync(() =>
         {
             var day = DateOnly.FromDateTime(Now);
-            if (!ShowsTimeGrid && (day == today))
+            if (day == today)
             {
+                MinutePassed?.Invoke();
                 return;
             }
 
@@ -666,9 +690,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private static int WeekCount(int offset, int days) => (offset + days + 6) / 7;
 
-    private static string IsoDate(DateOnly day) => day.ToString(DateFormat, CultureInfo.InvariantCulture);
+    private static string IsoDate(DateOnly day) => day.ToString("O", CultureInfo.InvariantCulture);
 
-    private static string IsoDateTime(DateTime value) => value.ToString(DateTimeFormat, CultureInfo.InvariantCulture);
+    private static string IsoDateTime(DateTime value) => value.ToString("s", CultureInfo.InvariantCulture);
 
     private static string? TimedStart(CalendarItem item) => item.AllDay ? null : IsoDateTime(item.Start);
 
@@ -684,11 +708,12 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private static string ResourceColor(CalendarResource? resource) =>
         (resource?.Color is { } color) && CalendarColor.IsSafe(color) ? $"--mc-color: {color};" : string.Empty;
 
-    private void FindRepeatedIds()
+    private void FindShownItems()
     {
+        shownItems = CalendarLayout.InRange(Items, range);
         seenIds.Clear();
         repeatedIds.Clear();
-        foreach (var item in Items)
+        foreach (var item in shownItems)
         {
             if (!seenIds.Add(item.Id))
             {
@@ -730,7 +755,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         var endsToday = item.End <= start.AddDays(1);
         if (startsToday && endsToday)
         {
-            return $"{TimeText(item.Start)} – {TimeText(item.End)}";
+            return RangeText(item);
         }
 
         return startsToday ? $"{TimeText(item.Start)} –" : $"– {TimeText(item.End)}";
@@ -758,6 +783,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             : DayLabel(day);
 
     private string TimeText(DateTime value) => value.ToString(TimeFormat, FormatCulture);
+
+    private string RangeText(CalendarItem item) => $"{TimeText(item.Start)} – {TimeText(item.End)}";
 
     private string MoreText(int count) => String.Format(FormatCulture, MoreFormat, count);
 
@@ -860,8 +887,14 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         var width = segment.Width * 100;
         return String.Create(
             CultureInfo.InvariantCulture,
-            $"top: {top:0.##}px; height: {height:0.##}px; left: calc({left:0.##}% + 1px); width: calc({width:0.##}% - 4px); z-index: {segment.Layer + 1}; {ColorStyle(segment.Item, resource)}");
+            $"top: {Number(top)}px; height: {Number(height)}px; left: calc({Number(left)}% + 1px); width: calc({Number(width)}% - 4px); z-index: {segment.Layer + 1}; {ColorStyle(segment.Item, resource)}");
     }
 
-    private string NowTop() => (Now.TimeOfDay.TotalMinutes * PixelsPerHour / 60.0).ToString("0.##", CultureInfo.InvariantCulture);
+    internal string NowTop() => Number(Now.TimeOfDay.TotalMinutes * PixelsPerHour / 60.0);
+
+    private static string Number(double value)
+    {
+        var rounded = Math.Round(value, 2, MidpointRounding.AwayFromZero);
+        return Double.IsInteger(rounded) ? ((int)rounded).ToString(CultureInfo.InvariantCulture) : rounded.ToString(CultureInfo.InvariantCulture);
+    }
 }

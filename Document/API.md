@@ -73,6 +73,7 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 
 On touch, a long press is 400 ms, and one released without moving acts as a tap.  
 A drag of the view or of a drag source is also cancelled when the window loses focus, such as by switching to another app, and a mouse drag when the pointer moves without the button, as when the page missed the release; a press that has not started a drag then raises no click either. A drag released outside the view, also outside the window, ends as its preview shows.  
+When the app shows other days or another view during a drag, the drag goes on there; a change of the end or a range being selected on the time grid is cancelled when its day is no longer shown, and any drag when the new view has no place for it.  
 While a pen is over the view, the root gets `data-pen` and the view does not pan, except in the schedule and the year views, so the pen selects and moves as a mouse does.  
 While a move, a change of the end or a drop waits for its answer, the calendar takes no other drag or key move, and the preview of a drop stays, also while the handler awaits a dialog; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
 The schedule and the year views do not select or move: items of the schedule open by a click, a tap, Enter or Space, and a day of the year view raises `DayClicked`.  

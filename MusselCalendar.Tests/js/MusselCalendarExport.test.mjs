@@ -88,6 +88,16 @@ test('gradients the script cannot draw are left out', () => {
     }
 });
 
+test('the color space of a gradient is passed over before or after its direction', () => {
+    const plain = parseGradient('repeating-linear-gradient(-45deg, color(srgb 0.1 0.45 0.9 / 0.35) 0px 2px, rgba(0, 0, 0, 0) 2px 7px)');
+    assert.equal(plain.stops.length, 4);
+    assert.deepEqual(parseGradient('repeating-linear-gradient(-45deg in srgb, color(srgb 0.1 0.45 0.9 / 0.35) 0px 2px, rgba(0, 0, 0, 0) 2px 7px)'), plain);
+    assert.deepEqual(parseGradient('repeating-linear-gradient(in srgb -45deg, color(srgb 0.1 0.45 0.9 / 0.35) 0px 2px, rgba(0, 0, 0, 0) 2px 7px)'), plain);
+    assert.equal(parseGradient('linear-gradient(to right in srgb, red, blue)').angle, 90);
+    assert.equal(parseGradient('linear-gradient(in oklab to top left, red, blue)').corner, 'left top');
+    assert.deepEqual(parseGradient('linear-gradient(in oklch longer hue, red, blue)'), parseGradient('linear-gradient(red, blue)'));
+});
+
 test('a gradient to a corner is at right angles to the line between the other corners', () => {
     near(cornerAngle('right top', 200, 100), Math.atan2(100, 200) * 180 / Math.PI);
     near(cornerAngle('right top', 100, 100), 45);

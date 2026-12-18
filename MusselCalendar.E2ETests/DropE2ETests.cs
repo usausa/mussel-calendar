@@ -221,6 +221,31 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
     }
 
     [Fact]
+    public async Task ThePreviewOfATaskFollowsTheTimeGridScrolledUnderAStillPointer()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var date = await column.GetAttributeAsync("data-date");
+        await sample.Calendar.Locator(".mc-body").EvaluateAsync("(body, top) => { body.scrollTop = top; }", 6 * HourHeight);
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+
+        await sample.LiftAsync(sample.Source("議事録の整理"), box.X + (box.Width / 2), box.Y + (10 * HourHeight) + 8);
+        await Expect(sample.Previews).ToHaveCountAsync(1);
+        await page.Mouse.WheelAsync(0, 40);
+        await page.WaitForFunctionAsync(
+            "top => Math.abs(document.querySelector('.mc-preview').getBoundingClientRect().top - document.querySelector('.mussel-calendar .mc-column').getBoundingClientRect().top - top) < 1",
+            11 * HourHeight,
+            new() { Timeout = 5_000 });
+        await page.Mouse.UpAsync();
+
+        await Expect(sample.Calendar.Locator(".mc-event", new() { HasText = "議事録の整理" })).ToHaveAttributeAsync("data-start", $"{date}T11:00:00");
+        Assert.Empty(await sample.ErrorsOnScrollAsync());
+    }
+
+    [Fact]
     public async Task OnTheTimeGridThePreviewLooksLikeTheItemItBecomesAndOnDaysItIsARange()
     {
         var sample = await OpenAsync("server");

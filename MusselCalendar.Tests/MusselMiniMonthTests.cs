@@ -1,5 +1,7 @@
 namespace MusselCalendar;
 
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
@@ -245,6 +247,86 @@ public sealed class MusselMiniMonthTests : BunitContext
     }
 
     [Fact]
+    public async Task AMonthTheAppRefusesGoesBackToTheGivenMonth()
+    {
+        var host = Render<MonthHost>(static parameters => parameters.Add(static p => p.Last, new DateOnly(2026, 12, 1)));
+        Assert.Equal("2026 November", host.Find(".mm-title").TextContent);
+
+        await host.FindAll(".mm-nav")[1].ClickAsync(new MouseEventArgs());
+        Assert.Equal("2026 December", host.Find(".mm-title").TextContent);
+
+        await host.FindAll(".mm-nav")[1].ClickAsync(new MouseEventArgs());
+        Assert.Equal("2026 December", host.Find(".mm-title").TextContent);
+
+        var bridge = new MiniMonthScriptBridge(host.FindComponent<MusselMiniMonth>().Instance);
+        await host.InvokeAsync(() => bridge.OnFocusDateAsync("2027-01-01"));
+        Assert.Equal("2026 December", host.Find(".mm-title").TextContent);
+        Assert.Equal(["2026-12-01"], host.FindAll("td[tabindex='0']").Select(static x => x.GetAttribute("data-date")));
+
+        await host.InvokeAsync(() => bridge.OnFocusDateAsync("2026-11-30"));
+        Assert.Equal("2026 November", host.Find(".mm-title").TextContent);
+        Assert.Equal(["2026-11-30"], host.FindAll("td[tabindex='0']").Select(static x => x.GetAttribute("data-date")));
+        Assert.Equal([new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 1), new DateOnly(2026, 11, 1)], host.Instance.Asked);
+    }
+
+    [Fact]
+    public async Task AMonthStaysShownUntilTheAppHasAnswered()
+    {
+        var answer = new TaskCompletionSource();
+        var november = new DateOnly(2026, 11, 1);
+        var cut = Render<MusselMiniMonth>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Month, november)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture)
+            .Add(static p => p.MonthChanged, async _ => await answer.Task.ConfigureAwait(true)));
+
+        var click = cut.FindAll(".mm-nav")[1].ClickAsync(new MouseEventArgs());
+        Assert.Equal("2026 December", cut.Find(".mm-title").TextContent);
+        cut.Render(parameters => parameters.Add(static p => p.Month, november));
+        Assert.Equal("2026 December", cut.Find(".mm-title").TextContent);
+
+        answer.SetResult();
+        await click.ConfigureAwait(true);
+
+        Assert.Equal("2026 November", cut.Find(".mm-title").TextContent);
+    }
+
+    [Fact]
+    public async Task AnAnswerToAnEarlierMonthLeavesTheLaterOneShown()
+    {
+        TaskCompletionSource[] answers = [new(), new()];
+        var asked = 0;
+        var cut = Render<MusselMiniMonth>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Month, new DateOnly(2026, 11, 1))
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture)
+            .Add(static p => p.MonthChanged, async _ => await answers[asked++].Task.ConfigureAwait(true)));
+        var first = cut.FindAll(".mm-nav")[1].ClickAsync(new MouseEventArgs());
+        var second = cut.FindAll(".mm-nav")[1].ClickAsync(new MouseEventArgs());
+
+        answers[0].SetResult();
+        await first.ConfigureAwait(true);
+        Assert.Equal("2027 January", cut.Find(".mm-title").TextContent);
+
+        answers[1].SetResult();
+        await second.ConfigureAwait(true);
+        Assert.Equal("2026 November", cut.Find(".mm-title").TextContent);
+    }
+
+    [Fact]
+    public void AGivenMonthWithoutAHandlerStillMoves()
+    {
+        var cut = Render<MusselMiniMonth>(static parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Month, new DateOnly(2026, 11, 1))
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        cut.FindAll(".mm-nav")[1].Click();
+
+        Assert.Equal("2026 December", cut.Find(".mm-title").TextContent);
+    }
+
+    [Fact]
     public async Task ScriptMovesFocusAndSelects()
     {
         var months = new List<DateOnly>();
@@ -479,5 +561,33 @@ public sealed class MusselMiniMonthTests : BunitContext
     {
         var cell = cut.Find($"td[data-date='{date}']");
         return (cell.GetAttribute("title"), cell.QuerySelector("span")?.GetAttribute("style"));
+    }
+
+    public sealed class MonthHost : ComponentBase
+    {
+        private readonly List<DateOnly> asked = [];
+
+        private DateOnly month = new(2026, 11, 1);
+
+        [Parameter]
+        public DateOnly Last { get; set; }
+
+        public IReadOnlyList<DateOnly> Asked => asked;
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<MusselMiniMonth>(0);
+            builder.AddComponentParameter(1, nameof(MusselMiniMonth.Date), Thursday);
+            builder.AddComponentParameter(2, nameof(MusselMiniMonth.Culture), CultureInfo.InvariantCulture);
+            builder.AddComponentParameter(3, nameof(MusselMiniMonth.Month), month);
+            builder.AddComponentParameter(4, nameof(MusselMiniMonth.MonthChanged), EventCallback.Factory.Create<DateOnly>(this, OnMonthChanged));
+            builder.CloseComponent();
+        }
+
+        private void OnMonthChanged(DateOnly value)
+        {
+            asked.Add(value);
+            month = value <= Last ? value : month;
+        }
     }
 }

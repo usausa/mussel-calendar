@@ -323,6 +323,17 @@ export function parseGradient(text) {
 
     const args = splitTop(match[2]);
     const gradient = { repeating: match[1] !== undefined, angle: 180, corner: null, stops: [] };
+    const words = splitTop(args[0] ?? '', ' ');
+    const space = words.indexOf('in');
+    if (space >= 0) {
+        words.splice(space, words[space + 3] === 'hue' ? 4 : 2);
+        if (words.length === 0) {
+            args.shift();
+        } else {
+            args[0] = words.join(' ');
+        }
+    }
+
     const head = args[0] ?? '';
     if (/^to\s/.test(head)) {
         const sides = head.slice(3).trim().split(/\s+/).sort().join(' ');

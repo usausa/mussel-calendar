@@ -371,7 +371,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
 
     private static async Task<ViewState> StateAsync(SamplePage sample)
     {
-        var values = await sample.Calendar.EvaluateAsync<double[]>("root => { const scroller = root.querySelector('.mc-body, .mc-schedule, .mc-year'); return [Math.ceil(root.getBoundingClientRect().width - 0.05), scroller?.scrollTop ?? 0, root.querySelectorAll('.mc-mark[data-count]').length]; }").ConfigureAwait(true);
+        var values = await sample.Calendar.EvaluateAsync<double[]>("async root => { await new Promise(requestAnimationFrame); const scroller = root.querySelector('.mc-body, .mc-schedule, .mc-year'); return [Math.ceil(root.getBoundingClientRect().width - 0.05), scroller?.scrollTop ?? 0, root.querySelectorAll('.mc-mark[data-count]').length]; }").ConfigureAwait(true);
         return new ViewState((int)values[0], values[1], (int)values[2]);
     }
 

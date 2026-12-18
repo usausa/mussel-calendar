@@ -150,6 +150,14 @@ public sealed class SamplePage(IBrowserContext context, IPage page) : IAsyncDisp
             """,
             names);
 
+    public async Task<IReadOnlyList<string>> ErrorsOnScrollAsync()
+    {
+        var errors = new List<string>();
+        page.PageError += (_, error) => errors.Add(error);
+        await Calendar.Locator(".mc-body").EvaluateAsync("body => new Promise(resolve => { body.addEventListener('scroll', () => setTimeout(resolve, 100), { once: true }); body.scrollTop += 60; })").ConfigureAwait(true);
+        return errors;
+    }
+
     public async Task<int> UnhandledRejectionsAsync(int calls)
     {
         await page.WaitForFunctionAsync("calls => window.rejected.length >= calls", calls).ConfigureAwait(true);

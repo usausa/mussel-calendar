@@ -291,15 +291,19 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
         return ShowAsync(month.AddMonths(months));
     }
 
-    private Task ShowAsync(DateOnly first)
+    private async Task ShowAsync(DateOnly first)
     {
         if (first == month)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         month = first;
-        return MonthChanged.InvokeAsync(first);
+        await MonthChanged.InvokeAsync(first).ConfigureAwait(true);
+        if (monthGiven && MonthChanged.HasDelegate && (month == first))
+        {
+            month = FirstOfMonth(Month);
+        }
     }
 
     private Task SelectAsync(DateOnly day)
