@@ -1,6 +1,6 @@
 @page "/export"
 
-<PageTitle>書き出し - MusselCalendar</PageTitle>
+<PageTitle>エクスポート - MusselCalendar</PageTitle>
 
 <div class="export-page">
     <div class="app-toolbar">
@@ -12,12 +12,12 @@
             <MudToggleItem Value="CalendarViewKind.Year" Text="年" />
             <MudToggleItem Value="CalendarViewKind.Schedule" Text="スケジュール" />
         </MudToggleGroup>
-        <select class="app-select" aria-label="時間" value="@hours" @onchange="OnHoursChanged">
-            <option value="items">予定のある時間</option>
-            <option value="visible">見えている時間</option>
+        <select class="app-select" aria-label="出力する時間帯" value="@hours" @onchange="OnHoursChanged">
+            <option value="items">予定のある時間帯</option>
+            <option value="visible">表示中の時間帯</option>
             <option value="fixed">7 時から 21 時</option>
         </select>
-        <select class="app-select" aria-label="紙の向き" value="@((int)orientation)" @onchange="OnOrientationChanged">
+        <select class="app-select" aria-label="用紙方向" value="@((int)orientation)" @onchange="OnOrientationChanged">
             <option value="0">自動</option>
             <option value="1">縦</option>
             <option value="2">横</option>
@@ -27,7 +27,7 @@
         {
             <MudText Typo="Typo.caption" Color="Color.Error" Class="export-message">@message</MudText>
         }
-        <MudMenu Label="書き出し" Size="Size.Small" Variant="Variant.Outlined" EndIcon="@Icons.Material.Filled.ArrowDropDown" data-action="export">
+        <MudMenu Label="エクスポート" Size="Size.Small" Variant="Variant.Outlined" EndIcon="@Icons.Material.Filled.ArrowDropDown" data-action="export">
             <MudMenuItem Label="SVG" data-action="export-svg" OnClick="ExportSvgAsync" />
             <MudMenuItem Label="PNG" data-action="export-png" OnClick="@(() => ExportImageAsync(CalendarImageFormat.Png))" />
             <MudMenuItem Label="JPEG" data-action="export-jpeg" OnClick="@(() => ExportImageAsync(CalendarImageFormat.Jpeg))" />

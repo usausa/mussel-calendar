@@ -89,7 +89,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
     {
         var sample = await OpenAsync("server");
         var page = sample.Page;
-        await page.Locator("select[aria-label='スクロールの外の予定']").SelectOptionAsync("1");
+        await page.Locator("select[aria-label='表示範囲外の予定']").SelectOptionAsync("1");
         await sample.ShowAsync(view);
         await Expect(sample.Calendar.Locator(css).First).ToBeVisibleAsync();
         await page.EvaluateAsync(
@@ -1474,7 +1474,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
             }
             """;
         Assert.True(await waiting.EvaluateAsync<double>(contrast) >= 4.5);
-        await sample.Page.GetByRole(AriaRole.Button, new() { Name = "暗い配色" }).ClickAsync();
+        await sample.Page.GetByRole(AriaRole.Button, new() { Name = "ダークモード" }).ClickAsync();
         await sample.Page.WaitForFunctionAsync("() => document.querySelector('.mussel-dark') !== null");
         Assert.True(await waiting.EvaluateAsync<double>(contrast) >= 4.5);
 
@@ -1542,7 +1542,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
     {
         var sample = await OpenAsync(mode);
         var page = sample.Page;
-        await page.Locator("select[aria-label='スクロールの外の予定']").SelectOptionAsync("1");
+        await page.Locator("select[aria-label='表示範囲外の予定']").SelectOptionAsync("1");
         await sample.ShowAsync("週");
         var night = sample.Calendar.Locator(".mc-event", new() { HasText = "夜間作業" }).First;
         await Expect(night).ToBeVisibleAsync();
@@ -1639,7 +1639,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
     {
         var sample = await OpenAsync("server");
         var page = sample.Page;
-        await page.Locator("select[aria-label='スクロールの外の予定']").SelectOptionAsync("1");
+        await page.Locator("select[aria-label='表示範囲外の予定']").SelectOptionAsync("1");
         await sample.ShowAsync("週");
         await sample.Calendar.Locator(".mc-body").EvaluateAsync("body => { body.scrollTop = 0; }");
         var marks = sample.Calendar.Locator(".mc-mark[data-count]");

@@ -242,7 +242,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
         var whole = await PrintedHeightAsync(page);
 
         await HoursAsync(sample, "fixed");
-        await page.Locator("select[aria-label='紙の向き']").SelectOptionAsync("1");
+        await page.Locator("select[aria-label='用紙方向']").SelectOptionAsync("1");
         await page.Locator("[data-action=print]").ClickAsync();
         await page.WaitForFunctionAsync("() => window.printed.length === 2");
 
@@ -376,7 +376,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
     }
 
     private static async Task HoursAsync(SamplePage sample, string hours) =>
-        await sample.Page.Locator("select[aria-label='時間']").SelectOptionAsync(hours).ConfigureAwait(true);
+        await sample.Page.Locator("select[aria-label='出力する時間帯']").SelectOptionAsync(hours).ConfigureAwait(true);
 
     private static async Task RecordPrintsAsync(IPage page) =>
         await page.EvaluateAsync("() => { window.printed = []; window.print = () => { window.printed.push(document.querySelectorAll('body > .mussel-calendar-print svg').length); }; }").ConfigureAwait(true);

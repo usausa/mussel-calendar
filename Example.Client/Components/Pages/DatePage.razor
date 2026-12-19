@@ -3,9 +3,9 @@
 <PageTitle>日付の選択 - MusselCalendar</PageTitle>
 
 <div class="date-page">
-    <MusselMiniMonth @bind-Date="date" @bind-Month="ShownMonth" PreviousText="前の月" NextText="次の月" />
+    <MusselMiniMonth @bind-Date="date" @bind-Month="ShownMonth" PreviousText="前月" NextText="翌月" />
     @if (NextMonth is { } next)
     {
-        <MusselMiniMonth @bind-Date="date" Month="next" MonthChanged="OnNextMonthChanged" PreviousText="前の月" NextText="次の月" />
+        <MusselMiniMonth @bind-Date="date" Month="next" MonthChanged="OnNextMonthChanged" PreviousText="前月" NextText="翌月" />
     }
 </div>

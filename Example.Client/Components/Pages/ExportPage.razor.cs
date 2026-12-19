@@ -108,7 +108,7 @@ public sealed partial class ExportPage
         }
         catch (Exception ex) when (ex is InvalidOperationException or JSException)
         {
-            message = "書き出せませんでした。";
+            message = "エクスポートできませんでした。";
             return;
         }
 

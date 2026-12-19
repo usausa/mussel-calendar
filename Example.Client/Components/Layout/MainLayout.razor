@@ -9,10 +9,10 @@
         <nav class="page-switch" aria-label="ページ">
             <NavLink class="page" href="" Match="NavLinkMatch.All">カレンダー</NavLink>
             <NavLink class="page" href="date">日付の選択</NavLink>
-            <NavLink class="page" href="export">書き出し</NavLink>
+            <NavLink class="page" href="export">エクスポート</NavLink>
         </nav>
         <span class="layout-spacer"></span>
-        <MudIconButton Icon="@DarkIcon" Color="Color.Inherit" Size="Size.Small" aria-label="暗い配色" aria-pressed="@DarkText" OnClick="ToggleDark" />
+        <MudIconButton Icon="@DarkIcon" Color="Color.Inherit" Size="Size.Small" aria-label="ダークモード" aria-pressed="@DarkText" OnClick="ToggleDark" />
         <RenderModeSwitch />
     </header>
     <div class="layout-body">
@@ -22,7 +22,7 @@
             </ChildContent>
             <ErrorContent>
                 <div class="pa-3">
-                    <MudAlert Severity="Severity.Error" Dense="true" Class="my-2">このページでエラーが起きました。</MudAlert>
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="my-2">このページでエラーが発生しました。</MudAlert>
                     <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="Recover">再試行</MudButton>
                 </div>
             </ErrorContent>
