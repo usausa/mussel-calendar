@@ -22,7 +22,7 @@
             <option value="1">週末を非表示</option>
         </select>
         <select class="app-select" aria-label="週番号" value="@(weekNumbers ? "1" : "0")" @onchange="OnWeekNumbersChanged">
-            <option value="0">週番号なし</option>
+            <option value="0">週番号を非表示</option>
             <option value="1">週番号を表示</option>
         </select>
         <select class="app-select" aria-label="カレンダーの並べ方" value="@(sideBySide ? "1" : "0")" @onchange="OnLayoutChanged">
@@ -30,7 +30,7 @@
             <option value="1">カレンダーを並べて表示</option>
         </select>
         <select class="app-select" aria-label="セカンダリタイムゾーン" value="@(secondary ? "1" : "0")" @onchange="OnSecondaryChanged">
-            <option value="0">UTC なし</option>
+            <option value="0">UTC を非表示</option>
             <option value="1">UTC を表示</option>
         </select>
         <select class="app-select" aria-label="操作" value="@(readOnly ? "1" : "0")" @onchange="OnReadOnlyChanged">
@@ -38,11 +38,11 @@
             <option value="1">読み取り専用</option>
         </select>
         <select class="app-select" aria-label="勤務時間" value="@(workHours ? "1" : "0")" @onchange="OnWorkHoursChanged">
-            <option value="0">勤務時間なし</option>
-            <option value="1">9 時から 18 時</option>
+            <option value="0">勤務時間を非表示</option>
+            <option value="1">9 時〜18 時</option>
         </select>
         <select class="app-select" aria-label="表示範囲外の予定" value="@(scrollMarks ? "1" : "0")" @onchange="OnScrollMarksChanged">
-            <option value="0">範囲外の件数なし</option>
+            <option value="0">範囲外の件数を非表示</option>
             <option value="1">範囲外の件数を表示</option>
         </select>
         <MudToggleGroup T="CalendarViewKind" Value="view" ValueChanged="ShowView" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(6, minmax(max-content, 1fr))">
@@ -70,7 +70,7 @@
         @if (tasks.Count > 0)
         {
             <div class="app-tasks">
-                <span class="app-heading">未定の作業</span>
+                <span class="app-heading">日時未定の作業</span>
                 @foreach (var task in tasks)
                 {
                     <MusselCalendarDragSource @key="task.Id" class="app-task" Value="@task.Id" Duration="task.Duration" Title="@task.Title" Color="@TaskColor">
