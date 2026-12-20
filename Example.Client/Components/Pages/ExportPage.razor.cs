@@ -114,7 +114,7 @@ public sealed partial class ExportPage
 
         if (result.Error == CalendarExportError.TooLarge)
         {
-            message = "ブラウザーで扱えない大きさの画像です。";
+            message = "画像が大きすぎるため、ブラウザーで描画できません。";
             return;
         }
 
