@@ -302,7 +302,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
         await OpenMenuAsync(sample);
         await sample.Page.Locator("[data-action=export-png]").ClickAsync();
 
-        await Expect(sample.Page.Locator(".export-message")).ToHaveTextAsync("ブラウザーで扱えない大きさの画像です。");
+        await Expect(sample.Page.Locator(".export-message")).ToHaveTextAsync("画像が大きすぎるため、ブラウザーで描画できません。");
         await Expect(sample.Page.Locator("[data-mc-export]")).ToHaveCountAsync(0);
     }
 
