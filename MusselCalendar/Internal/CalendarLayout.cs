@@ -142,33 +142,31 @@ internal static class CalendarLayout
         return counts;
     }
 
-    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, IReadOnlyList<DateOnly> days, int minMinutes, CalendarOverlapMode overlapMode) =>
-        BuildTimed(items, ColumnsOf(days, []), minMinutes, overlapMode);
-
-    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, IReadOnlyList<TimeColumn> columns, int minMinutes, CalendarOverlapMode overlapMode)
+    public static List<TimedSegment> BuildTimed(IReadOnlyList<CalendarItem> items, IReadOnlyList<TimeColumn> columns, HourRange hours, int minMinutes, CalendarOverlapMode overlapMode)
     {
         var result = new List<TimedSegment>();
         var pieces = new List<Piece>();
         for (var day = 0; day < columns.Count; day++)
         {
             var dayStart = columns[day].Day.ToDateTime(TimeOnly.MinValue);
-            var dayEnd = dayStart.AddDays(1);
+            var first = dayStart.AddHours(hours.Start);
+            var last = dayStart.AddHours(hours.End);
             var resource = columns[day].Resource;
             pieces.Clear();
             for (var order = 0; order < items.Count; order++)
             {
                 var item = items[order];
-                var itemEnd = item.End > item.Start ? item.End : item.Start.AddTicks(item.Start < DateTime.MaxValue ? 1 : 0);
-                if (InAllDayLane(item) || (itemEnd <= dayStart) || (item.Start >= dayEnd) || !Belongs(item, resource))
+                var itemEnd = ShownEnd(item);
+                if (InAllDayLane(item) || (itemEnd <= first) || (item.Start >= last) || !Belongs(item, resource))
                 {
                     continue;
                 }
 
-                var start = item.Start < dayStart ? dayStart : item.Start;
-                var end = itemEnd > dayEnd ? dayEnd : itemEnd;
+                var start = item.Start < first ? first : item.Start;
+                var end = itemEnd > last ? last : itemEnd;
                 var startMinute = (int)(start - dayStart).TotalMinutes;
-                var endMinute = Math.Min(Math.Max((int)(end - dayStart).TotalMinutes, startMinute + minMinutes), MinutesPerDay);
-                pieces.Add(new Piece(item, startMinute, endMinute, item.Start >= dayStart, itemEnd <= dayEnd, order));
+                var endMinute = Math.Min(Math.Max((int)(end - dayStart).TotalMinutes, startMinute + minMinutes), hours.EndMinute);
+                pieces.Add(new Piece(item, startMinute, endMinute, item.Start >= first, itemEnd <= last, order));
             }
 
             Place(pieces, day, overlapMode, result);
@@ -176,6 +174,44 @@ internal static class CalendarLayout
 
         return result;
     }
+
+    public static List<(int Before, int After)> CountOutside(IReadOnlyList<CalendarItem> items, IReadOnlyList<TimeColumn> columns, HourRange hours)
+    {
+        var counts = new List<(int Before, int After)>(columns.Count);
+        foreach (var column in columns)
+        {
+            var dayStart = column.Day.ToDateTime(TimeOnly.MinValue);
+            var dayEnd = dayStart.AddDays(1);
+            var first = dayStart.AddHours(hours.Start);
+            var last = dayStart.AddHours(hours.End);
+            var before = 0;
+            var after = 0;
+            foreach (var item in items)
+            {
+                if (InAllDayLane(item) || !Belongs(item, column.Resource))
+                {
+                    continue;
+                }
+
+                var end = ShownEnd(item);
+                if ((end > dayStart) && (end <= first))
+                {
+                    before++;
+                }
+                else if ((item.Start >= last) && (item.Start < dayEnd))
+                {
+                    after++;
+                }
+            }
+
+            counts.Add((before, after));
+        }
+
+        return counts;
+    }
+
+    private static DateTime ShownEnd(CalendarItem item) =>
+        item.End > item.Start ? item.End : item.Start.AddTicks(item.Start < DateTime.MaxValue ? 1 : 0);
 
     public static List<BarSegment> BuildBars(IEnumerable<CalendarItem> items, IReadOnlyList<DateOnly> days, out int laneCount)
     {

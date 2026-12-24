@@ -43,7 +43,7 @@ public sealed class SamplePage(IBrowserContext context, IPage page) : IAsyncDisp
             """
             async (element, [hold, end]) => {
                 const box = element.getBoundingClientRect();
-                const touch = new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2), clientY: box.top + Math.min(10, box.height / 2) });
+                const touch = new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2), clientY: box.top + Math.min(20, box.height / 2) });
                 element.dispatchEvent(new TouchEvent('touchstart', { touches: [touch], targetTouches: [touch], changedTouches: [touch], bubbles: true, cancelable: true }));
                 await new Promise(resolve => setTimeout(resolve, hold));
                 element.dispatchEvent(new TouchEvent(end, { touches: [], targetTouches: [], changedTouches: [touch], bubbles: true, cancelable: true }));
@@ -51,12 +51,15 @@ public sealed class SamplePage(IBrowserContext context, IPage page) : IAsyncDisp
             """,
             new object[] { milliseconds, end });
 
+    public static async Task TouchAsync(ICDPSession finger, string type, params (float X, float Y)[] points) =>
+        await finger.SendAsync("Input.dispatchTouchEvent", new() { ["type"] = type, ["touchPoints"] = points.Select(static x => new Dictionary<string, object> { ["x"] = x.X, ["y"] = x.Y }).ToArray() }).ConfigureAwait(true);
+
     public static Task<bool[]> DraggingWhileHeldAsync(ILocator target, int[] times) =>
         target.EvaluateAsync<bool[]>(
             """
             async (element, times) => {
                 const box = element.getBoundingClientRect();
-                const touch = new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2), clientY: box.top + Math.min(10, box.height / 2) });
+                const touch = new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2), clientY: box.top + Math.min(20, box.height / 2) });
                 element.dispatchEvent(new TouchEvent('touchstart', { touches: [touch], targetTouches: [touch], changedTouches: [touch], bubbles: true, cancelable: true }));
                 const dragging = [];
                 let elapsed = 0;

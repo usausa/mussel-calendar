@@ -2,7 +2,7 @@
     exporter.Building();
 }
 
-<div @ref="element" @attributes="AdditionalAttributes" class="@RootClass" data-slot="@SlotMinutes" data-hour-height="@HourHeight" data-default-minutes="@DefaultMinutes" data-fit-lanes="@FitText" data-read-only="@ViewReadOnlyText" data-drop="@DropText" style="@RootStyle">
+<div @ref="element" @attributes="AdditionalAttributes" class="@RootClass" data-slot="@SlotMinutes" data-start-hour="@hours.Start" data-end-hour="@hours.End" data-hour-height="@HourHeight" data-default-minutes="@DefaultMinutes" data-fit-lanes="@FitText" data-read-only="@ViewReadOnlyText" data-drop="@DropText" style="@RootStyle">
     @if (View == CalendarViewKind.Month)
     {
         <div class="@(ShowWeekNumbers ? "mc-month mc-week-numbers" : "mc-month")" style="--mc-days: @weeks[0].Days.Count">
@@ -34,7 +34,7 @@
                         }
                         @foreach (var bar in week.Bars)
                         {
-                            <div class="@MonthBarClass(bar)" @key="KeyOf(bar.Item)" data-id="@bar.Item.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-read-only="@ReadOnlyText(bar.Item)" data-response="@ResponseName(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 1, 2)">
+                            <div class="@MonthBarClass(bar)" @key="KeyOf(bar.Item)" data-id="@bar.Item.Id" data-first="@IsoDate(CalendarLayout.FirstDay(bar.Item))" data-days="@CalendarLayout.DayCount(bar.Item)" data-start="@(IsChip(bar) ? null : TimedStart(bar.Item))" data-end="@(IsChip(bar) ? null : TimedEnd(bar.Item))" data-read-only="@ReadOnlyText(bar.Item)" data-response="@ResponseName(bar.Item)" tabindex="0" role="button" aria-label="@ItemLabel(bar.Item)" style="@BarStyle(bar, 1, 2)">
                                 @if (IsChip(bar))
                                 {
                                     <span class="@DotClass"></span> <span class="mc-bar-time">@TimeText(bar.Item.Start)</span>
@@ -137,7 +137,7 @@
     }
     else
     {
-        <div class="@TimeGridClass" style="--mc-days: @columns.Count">
+        <div class="@TimeGridClass" style="--mc-days: @columns.Count; --mc-hours: @hours.Hours">
             <div class="mc-head">
                 @if (IsDual)
                 {
@@ -183,12 +183,13 @@
             </div>
             <div class="mc-body">
                 <div class="mc-times">
-                    @for (var hour = 1; hour < 24; hour++)
+                    @for (var hour = hours.Start + 1; hour < hours.End; hour++)
                     {
-                        <div class="mc-time" style="top: @(hour * PixelsPerHour)px">@HourText(hour)</div>
+                        var top = (hour - hours.Start) * PixelsPerHour;
+                        <div class="mc-time" style="top: @(top)px">@HourText(hour)</div>
                         @if (IsDual)
                         {
-                            <div class="mc-time mc-secondary" style="top: @(hour * PixelsPerHour)px">@SecondaryHourText(hour)</div>
+                            <div class="mc-time mc-secondary" style="top: @(top)px">@SecondaryHourText(hour)</div>
                         }
                     }
                 </div>
@@ -202,7 +203,7 @@
                         <div class="@ColumnClass(mark)" @key="(day, index % Math.Max(Resources.Count, 1))" style="@WorkStyle(mark)" data-date="@IsoDate(day)" data-resource="@resource?.Id">
                             @if (ShowScrollMarks)
                             {
-                                <div class="@MarkUpClass"></div>
+                                <div class="@MarkUpClass" data-outside="@OutsideText(index, true)"></div>
                             }
                             @foreach (var segment in timed)
                             {
@@ -217,10 +218,6 @@
                                     {
                                         <span class="mc-event-location" title="@segment.Item.Location">@segment.Item.Location</span>
                                     }
-                                    @if (segment.IsEnd && !segment.Item.ReadOnly && !ReadOnly)
-                                    {
-                                        <span class="@ResizeClass"></span>
-                                    }
                                 </div>
                             }
                             @if (day == today)
@@ -229,7 +226,7 @@
                             }
                             @if (ShowScrollMarks)
                             {
-                                <div class="@MarkDownClass"></div>
+                                <div class="@MarkDownClass" data-outside="@OutsideText(index, false)"></div>
                             }
                         </div>
                     }

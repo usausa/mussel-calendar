@@ -118,6 +118,27 @@ public sealed class CalendarExportTests : BunitContext
         Assert.Equal([(9d, 11d), (null, null)], Hours());
     }
 
+    [Theory]
+    [InlineData(null, null, 8, 16)]
+    [InlineData(9, 12, 9, 12)]
+    [InlineData(0, 12, 8, 12)]
+    [InlineData(12, 24, 12, 18)]
+    [InlineData(0, 24, 8, 18)]
+    [InlineData(0, 8, 8, 16)]
+    [InlineData(18, 24, 8, 16)]
+    public async Task TheHoursStayWithinThoseOfTheView(int? start, int? end, double first, double last)
+    {
+        CalendarItem[] items = [Timed("early", Thursday, 5, 0, 60), Timed("into", Thursday, 7, 0, 90), Timed("inside", Thursday, 15, 0, 45), Timed("late", Thursday, 20, 0, 60)];
+        var cut = Show(CalendarViewKind.Week, items);
+        cut.Render(static parameters => parameters.Add(static p => p.StartHour, 8).Add(static p => p.EndHour, 18));
+
+        await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync(new CalendarSvgExportOptions { StartHour = start, EndHour = end }));
+        cut.Render(parameters => parameters.Add(static p => p.Items, [items[0], items[3]]));
+        await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync());
+
+        Assert.Equal([(first, last), (8d, 18d)], Hours());
+    }
+
     [Fact]
     public async Task TheHoursAreTheWholeDayWithoutTimedItemsAndAtLeastAnHourWithThem()
     {

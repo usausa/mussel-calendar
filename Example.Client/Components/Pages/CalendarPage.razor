@@ -39,7 +39,11 @@
         </select>
         <select class="app-select" aria-label="勤務時間" value="@(workHours ? "1" : "0")" @onchange="OnWorkHoursChanged">
             <option value="0">勤務時間を非表示</option>
-            <option value="1">9 時〜18 時</option>
+            <option value="1">9 時～18 時</option>
+        </select>
+        <select class="app-select" aria-label="表示する時間帯" value="@(dayHours ? "1" : "0")" @onchange="OnDayHoursChanged">
+            <option value="0">0 時～24 時を表示</option>
+            <option value="1">8 時～18 時を表示</option>
         </select>
         <select class="app-select" aria-label="表示範囲外の予定" value="@(scrollMarks ? "1" : "0")" @onchange="OnScrollMarksChanged">
             <option value="0">範囲外の件数を非表示</option>
@@ -90,6 +94,8 @@
                             ShowWeekNumbers="weekNumbers"
                             OverlapMode="overlapMode"
                             ReadOnly="readOnly"
+                            StartHour="@(dayHours ? 8 : 0)"
+                            EndHour="@(dayHours ? 18 : 24)"
                             ShowScrollMarks="scrollMarks"
                             Items="VisibleItems"
                             Resources="Resources"

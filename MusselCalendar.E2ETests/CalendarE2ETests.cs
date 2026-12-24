@@ -147,9 +147,38 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         var lunch = sample.Item("ランチ").First;
         await Expect(lunch).ToBeVisibleAsync();
 
-        var dragging = await SamplePage.DraggingWhileHeldAsync(lunch, [320, 480]);
+        var dragging = await SamplePage.DraggingWhileHeldAsync(lunch, [320, 700]);
 
         Assert.Equal([false, true], dragging);
+    }
+
+    [Fact]
+    public async Task AFingerMovedWhileThePageIsFrozenStartsNoDrag()
+    {
+        var sample = await OpenAsync("server", true);
+        var lunch = sample.Item("ランチ").First;
+        await Expect(lunch).ToBeVisibleAsync();
+
+        var dragging = await lunch.EvaluateAsync<bool>(
+            """
+            async (element) => {
+                const box = element.getBoundingClientRect();
+                const at = (dy) => new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2), clientY: box.top + (box.height / 2) + dy });
+                const send = (type, touch, touches) => element.dispatchEvent(new TouchEvent(type, { touches, targetTouches: touches, changedTouches: [touch], bubbles: true, cancelable: true }));
+                const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+                send('touchstart', at(0), [at(0)]);
+                const end = performance.now() + 500;
+                while (performance.now() < end);
+                await wait(20);
+                send('touchmove', at(40), [at(40)]);
+                await wait(200);
+                const dragging = element.classList.contains('mc-dragging');
+                send('touchcancel', at(40), []);
+                return dragging;
+            }
+            """);
+
+        Assert.False(dragging);
     }
 
     [Fact]
@@ -254,30 +283,6 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(lunch).ToHaveAttributeAsync("data-end", start.AddHours(2).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
     }
 
-    [Fact]
-    public async Task AnItemResizedInTheTimeGridKeepsItsStart()
-    {
-        var sample = await OpenAsync("server");
-        var page = sample.Page;
-        await sample.ShowAsync("週");
-        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
-        await Expect(lunch).ToBeVisibleAsync();
-        await lunch.EvaluateAsync("element => element.scrollIntoView({ block: 'center' })");
-        var start = await lunch.GetAttributeAsync("data-start") ?? string.Empty;
-        var end = DateTime.ParseExact(await lunch.GetAttributeAsync("data-end") ?? string.Empty, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-        var hour = await sample.Calendar.Locator(".mc-column").First.EvaluateAsync<float>("column => column.getBoundingClientRect().height / 24");
-        var handle = await lunch.Locator(".mc-resize").BoundingBoxAsync() ?? throw new InvalidOperationException("The handle is not shown.");
-        var (x, y) = (handle.X + (handle.Width / 2), handle.Y + (handle.Height / 2));
-
-        await page.Mouse.MoveAsync(x, y);
-        await page.Mouse.DownAsync();
-        await page.Mouse.MoveAsync(x, y + hour, new() { Steps = 5 });
-        await page.Mouse.UpAsync();
-
-        await Expect(lunch).ToHaveAttributeAsync("data-end", end.AddHours(1).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
-        await Expect(lunch).ToHaveAttributeAsync("data-start", start);
-    }
-
     [Theory]
     [InlineData("blur")]
     [InlineData("buttons")]
@@ -332,6 +337,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
     [Theory]
     [InlineData("move", false, 15, 16)]
     [InlineData("move", true, 15, 16)]
+    [InlineData("start", false, 12.75, 13)]
     [InlineData("resize", false, 12, 16)]
     [InlineData("resize", true, 12, 16)]
     [InlineData("select", false, 7, 10.25)]
@@ -364,7 +370,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await page.Mouse.UpAsync();
 
         await page.WaitForFunctionAsync("() => window.sent.length === 1");
-        Assert.Equal(start.Date.AddHours(kind == "move" ? top : bottom).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture), await page.EvaluateAsync<string>("() => window.sent[0][1]"));
+        Assert.Equal(start.Date.AddHours(kind is "move" or "start" ? top : bottom).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture), await page.EvaluateAsync<string>("index => window.sent[0][index]", kind == "resize" ? 2 : 1));
     }
 
     [Fact]
@@ -492,7 +498,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         var area = await body.BoundingBoxAsync() ?? throw new InvalidOperationException("The body is not shown.");
         var x = item.X + (item.Width / 2);
 
-        await page.Mouse.MoveAsync(x, item.Y + 5);
+        await page.Mouse.MoveAsync(x, item.Y + 10);
         await page.Mouse.DownAsync();
         await page.Mouse.MoveAsync(x, top ? area.Y + 10 : area.Y + area.Height - 10, new() { Steps = 4 });
         await page.WaitForFunctionAsync("([top, scrolled]) => { const now = document.querySelector('.mussel-calendar .mc-body').scrollTop; return top ? now < scrolled : now > scrolled; }", new object[] { top, scrolled });
@@ -556,11 +562,11 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         var column = await sample.Calendar.Locator($".mc-column[data-date='{date}']").BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
         var x = item.X + (item.Width / 2);
 
-        await page.Mouse.MoveAsync(x, item.Y + 5);
+        await page.Mouse.MoveAsync(x, item.Y + 10);
         await page.Mouse.DownAsync();
         await page.Mouse.MoveAsync(x, lane.Y + (lane.Height / 2));
         await page.WaitForTimeoutAsync(100);
-        await page.Mouse.MoveAsync(x, column.Y + (10 * hour) + 5, new() { Steps = 10 });
+        await page.Mouse.MoveAsync(x, column.Y + (10 * hour) + 10, new() { Steps = 10 });
         await page.Mouse.UpAsync();
 
         await Expect(moved).ToHaveAttributeAsync("data-start", $"{date}T10:00:00");
@@ -582,7 +588,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         var head = await sample.Calendar.Locator(".mc-head").BoundingBoxAsync() ?? throw new InvalidOperationException("The day heads are not shown.");
         var x = item.X + (item.Width / 2);
 
-        await page.Mouse.MoveAsync(x, item.Y + 5);
+        await page.Mouse.MoveAsync(x, item.Y + 10);
         await page.Mouse.DownAsync();
         await page.Mouse.MoveAsync(x, head.Y + (head.Height / 2));
         await page.WaitForTimeoutAsync(200);
@@ -608,7 +614,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
                 const body = element.closest('.mc-body');
                 body.scrollTop += element.getBoundingClientRect().top - body.getBoundingClientRect().top - 10;
                 const box = element.getBoundingClientRect();
-                const at = (dx, dy) => new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2) + dx, clientY: box.top + 10 + dy });
+                const at = (dx, dy) => new Touch({ identifier: 1, target: element, clientX: box.left + (box.width / 2) + dx, clientY: box.top + 16 + dy });
                 const send = (type, touch, touches) => element.dispatchEvent(new TouchEvent(type, { touches, targetTouches: touches, changedTouches: [touch], bubbles: true, cancelable: true }));
                 const frames = () => new Promise((resolve) => {
                     let count = 10;
@@ -616,7 +622,9 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
                     requestAnimationFrame(next);
                 });
                 send('touchstart', at(0, 0), [at(0, 0)]);
-                await new Promise((resolve) => setTimeout(resolve, 500));
+                for (let i = 0; (i < 300) && !element.classList.contains('mc-dragging'); i++) {
+                    await new Promise(requestAnimationFrame);
+                }
                 const start = body.scrollTop;
                 send('touchmove', at(40, -6), [at(40, -6)]);
                 await frames();
@@ -1677,13 +1685,24 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         var hour = await lunch.EvaluateAsync<float>("item => { const hour = item.closest('.mc-column').getBoundingClientRect().height / 24; item.closest('.mc-body').scrollTop = 4 * hour; return hour; }").ConfigureAwait(true);
         var item = kind switch
         {
-            "resize" => lunch.Locator(".mc-resize"),
             "shift" => sample.Calendar.Locator(".mc-allday .mc-bar", new() { HasText = "研修" }).First,
             _ => lunch
         };
         var box = await item.BoundingBoxAsync().ConfigureAwait(true) ?? throw new InvalidOperationException("The item is not shown.");
-        var (x, y) = (box.X + (box.Width / 2), kind == "select" ? box.Y - (4.9f * hour) : box.Y + (box.Height / 2));
-        var (right, down) = kind == "shift" ? (box.Width, 0f) : (0f, hour);
+        var y = kind switch
+        {
+            "select" => box.Y - (4.9f * hour),
+            "start" => box.Y + 3,
+            "resize" => box.Y + box.Height - 3,
+            _ => box.Y + (box.Height / 2)
+        };
+        var x = box.X + (box.Width / 2);
+        var (right, down) = kind switch
+        {
+            "shift" => (box.Width, 0f),
+            "start" => (0f, -hour),
+            _ => (0f, hour)
+        };
         await sample.CountCallsAsync("OnMoveAsync", "OnResizeAsync", "OnSelectAsync", "OnShiftAsync").ConfigureAwait(true);
         if (finger is null)
         {
@@ -1693,19 +1712,16 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         }
         else
         {
-            await TouchAsync(finger, "touchStart", (x, y)).ConfigureAwait(true);
+            await SamplePage.TouchAsync(finger, "touchStart", (x, y)).ConfigureAwait(true);
             await Expect(sample.Previews).ToHaveCountAsync(1).ConfigureAwait(true);
-            await TouchAsync(finger, "touchMove", (x + right, y + down)).ConfigureAwait(true);
+            await SamplePage.TouchAsync(finger, "touchMove", (x + right, y + down)).ConfigureAwait(true);
         }
 
         await Expect(sample.Previews).ToHaveCountAsync(1).ConfigureAwait(true);
         return (start, hour);
     }
 
-    private static Task ReleaseAsync(IPage page, ICDPSession? finger) => finger is null ? page.Mouse.UpAsync() : TouchAsync(finger, "touchEnd");
-
-    private static async Task TouchAsync(ICDPSession finger, string type, params (float X, float Y)[] points) =>
-        await finger.SendAsync("Input.dispatchTouchEvent", new() { ["type"] = type, ["touchPoints"] = points.Select(static x => new Dictionary<string, object> { ["x"] = x.X, ["y"] = x.Y }).ToArray() }).ConfigureAwait(true);
+    private static Task ReleaseAsync(IPage page, ICDPSession? finger) => finger is null ? page.Mouse.UpAsync() : SamplePage.TouchAsync(finger, "touchEnd");
 
     private static async Task PressByScriptAsync(ILocator button) => await button.EvaluateAsync("button => button.click()").ConfigureAwait(true);
 

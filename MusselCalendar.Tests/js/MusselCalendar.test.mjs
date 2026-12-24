@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, attachMiniMonth, changesAnItem, dropDays, format, isMoveKey, minutesOf, nearestOutside, needsMore, neighborResource, outsideOf, revealOf, targetOf } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
+import { addDays, addMonths, attachMiniMonth, changesAnItem, edgeAt, format, isMoveKey, minutesOf, nearestOutside, needsMore, neighborResource, outsideOf, placeIn, revealOf, targetOf, wholeDays } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
 
 const key = (date, name, cellIndex = 0, shiftKey = false) => targetOf({ dataset: { date }, cellIndex }, { key: name, shiftKey });
 
@@ -10,6 +10,12 @@ test('dates before the year 1000 keep four digits', () => {
     assert.equal(addMonths('0050-01-31', 1), '0050-02-28');
     assert.equal(addMonths('0001-03-15', -1), '0001-02-15');
     assert.equal(format(Date.parse('0005-06-07T08:09:00Z') / 60000), '0005-06-07T08:09:00');
+});
+
+test('a time keeps its seconds', () => {
+    for (const time of ['2026-11-12T05:07:20', '2026-11-12T05:07:59', '0001-01-01T00:00:01', '9999-12-31T23:59:59']) {
+        assert.equal(format(Date.parse(`${time}Z`) / 60000), time);
+    }
 });
 
 test('keys stop at the first and the last day', () => {
@@ -61,12 +67,34 @@ test('the length of a drag source is read from its ticks', () => {
     assert.equal(minutesOf(undefined), null);
 });
 
-test('a drop on days rounds the length up to whole days', () => {
-    assert.equal(dropDays(30), 1);
-    assert.equal(dropDays(1440), 1);
-    assert.equal(dropDays(1441), 2);
-    assert.equal(dropDays(2160), 2);
-    assert.equal(dropDays(2880), 2);
+test('a length on days rounds up to whole days', () => {
+    assert.equal(wholeDays(30), 1);
+    assert.equal(wholeDays(1440), 1);
+    assert.equal(wholeDays(1441), 2);
+    assert.equal(wholeDays(2160), 2);
+    assert.equal(wholeDays(2880), 2);
+});
+
+test('an item placed in the hours keeps its length and ends within them', () => {
+    assert.equal(placeIn(600, 60, 480, 1080), 600);
+    assert.equal(placeIn(1065, 60, 480, 1080), 1020);
+    assert.equal(placeIn(420, 60, 480, 1080), 480);
+    assert.equal(placeIn(600, 700, 480, 1080), 480);
+});
+
+test('an item that already goes out of the hours goes no further out', () => {
+    assert.deepEqual([240, 300, 780, 800].map((minute) => placeIn(minute, 300, 480, 1080, 300)), [300, 300, 780, 780]);
+    assert.deepEqual([420, 480, 1020, 1050].map((minute) => placeIn(minute, 180, 480, 1080, 1020)), [480, 480, 1020, 1020]);
+    assert.deepEqual([200, 300, 330].map((minute) => placeIn(minute, 900, 480, 1080, 300)), [300, 300, 300]);
+    assert.deepEqual([-180, -120, 900, 1000].map((minute) => placeIn(minute, 240, 0, 1080, -120)), [-120, -120, 840, 840]);
+});
+
+test('the edges of an item take a third of it at most', () => {
+    const at = (length, width, ...offsets) => offsets.map((offset) => edgeAt(offset, length, width));
+    assert.deepEqual(at(48, 6, -1, 0, 5.9, 6, 41.9, 42, 48, 49), ['start', 'start', 'start', null, null, 'end', 'end', 'end']);
+    assert.deepEqual(at(48, 12, 11.9, 12, 35.9, 36), ['start', null, null, 'end']);
+    assert.deepEqual(at(12, 6, 3.9, 4, 7.9, 8), ['start', null, null, 'end']);
+    assert.deepEqual(at(12, 12, 3.9, 4, 7.9, 8), ['start', null, null, 'end']);
 });
 
 test('only changes of items end the wait for an answer', () => {

@@ -490,8 +490,7 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         var to = (target.X + (target.Width / 2), target.Y + (target.Height / 2));
         await RecordFlightsAsync(sample.Page);
 
-        await TouchAsync("touchStart", from);
-        await SlideAsync(from, (from.Item1, from.Item2 + 40));
+        await Task.WhenAll(TouchAsync("touchStart", from), TouchAsync("touchMove", (from.Item1, from.Item2 + 40)));
         await sample.Page.WaitForTimeoutAsync(600);
         Assert.False(await source.EvaluateAsync<bool>("(element) => element.hasAttribute('data-armed')"));
         Assert.Equal(0, await sample.Ghost.CountAsync());
@@ -508,6 +507,34 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
 
         await Expect(sample.Item("資料の作成")).ToHaveAttributeAsync("data-first", date);
         await Expect(source).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task AFingerMovedWhileThePageIsFrozenDoesNotLiftATask()
+    {
+        var sample = await OpenAsync("server", true);
+        var source = sample.Source("資料の作成");
+        await Expect(source).ToBeVisibleAsync();
+
+        var armed = await source.EvaluateAsync<bool>(
+            """
+            async (element) => {
+                const box = element.getBoundingClientRect();
+                const send = (type, dy) => element.dispatchEvent(new PointerEvent(type, { clientX: box.left + (box.width / 2), clientY: box.top + (box.height / 2) + dy, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, bubbles: true, cancelable: true }));
+                const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+                send('pointerdown', 0);
+                const end = performance.now() + 500;
+                while (performance.now() < end);
+                await wait(20);
+                send('pointermove', 40);
+                await wait(200);
+                const armed = element.hasAttribute('data-armed');
+                send('pointercancel', 40);
+                return armed;
+            }
+            """);
+
+        Assert.False(armed);
     }
 
     [Fact]

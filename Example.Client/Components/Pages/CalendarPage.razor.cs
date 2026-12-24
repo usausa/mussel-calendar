@@ -47,6 +47,8 @@ public sealed partial class CalendarPage
 
     private bool workHours;
 
+    private bool dayHours;
+
     private bool scrollMarks;
 
     private CalendarRange? scheduleRange;
@@ -195,6 +197,8 @@ public sealed partial class CalendarPage
     private void OnReadOnlyChanged(ChangeEventArgs e) => readOnly = (string?)e.Value == "1";
 
     private void OnWorkHoursChanged(ChangeEventArgs e) => workHours = (string?)e.Value == "1";
+
+    private void OnDayHoursChanged(ChangeEventArgs e) => dayHours = (string?)e.Value == "1";
 
     private void OnScrollMarksChanged(ChangeEventArgs e) => scrollMarks = (string?)e.Value == "1";
 

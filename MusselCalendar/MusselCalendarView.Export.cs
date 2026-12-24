@@ -4,8 +4,6 @@ using MusselCalendar.Internal;
 
 public sealed partial class MusselCalendarView
 {
-    private const int HoursPerDay = 24;
-
     private readonly CalendarExporter exporter = new();
 
     private ExportTarget Target => new(Runtime, instance is null ? null : element, StateHasChanged, ExportHours);
@@ -21,21 +19,21 @@ public sealed partial class MusselCalendarView
 
     protected override void OnAfterRender(bool firstRender) => exporter.Rendered();
 
-    private (double Start, double End)? ExportHours(CalendarExportHours hours, int? startHour, int? endHour)
+    private (double Start, double End)? ExportHours(CalendarExportHours choice, int? startHour, int? endHour)
     {
-        if ((startHour is { } start) && (endHour is { } end) && (start >= 0) && (end <= HoursPerDay) && (start < end))
+        if ((startHour is { } start) && (endHour is { } end) && (start >= 0) && (end <= HourRange.HoursPerDay) && (start < end) && (start < hours.End) && (end > hours.Start))
         {
-            return (start, end);
+            return (Math.Max(start, hours.Start), Math.Min(end, hours.End));
         }
 
-        if (hours == CalendarExportHours.Visible)
+        if (choice == CalendarExportHours.Visible)
         {
             return null;
         }
 
         if (timed.Count == 0)
         {
-            return (0, HoursPerDay);
+            return (hours.Start, hours.End);
         }
 
         var first = timed.Min(static x => x.StartMinute) / 60;

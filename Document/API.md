@@ -15,11 +15,12 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `Items` | `IReadOnlyList<CalendarItem>` | empty | The items to show |
 | `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
-| `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid; zero or negative is taken as `15` |
+| `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid, and the shortest length a resize there leaves; zero or negative is taken as `15` |
 | `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, of an all-day item dropped on the time grid, and of a drag source without `Duration`; zero or negative is taken as `60` |
 | `HourHeight` | `int` | `48` | Pixels of an hour; zero or negative is taken as `48` |
-| `ScrollHour` | `int` | `8` | The hour at the top when the time grid appears |
-| `ShowScrollMarks` | `bool` | `false` | Marks at the top and bottom of each column of the time grid with the number of its items wholly above or below the shown hours; a click or a tap on one scrolls to the nearest of them. The all-day lane has none, and they are not tab stops |
+| `StartHour`, `EndHour` | `int` | `0`, `24` | The hours of the time grid, such as `8` and `18`; the whole day unless they are from 0 to 24 with `StartHour` before `EndHour`. The month, the schedule and the year do not use them |
+| `ScrollHour` | `int` | `8` | The hour at the top when the time grid appears and when its hours change; the nearest end when it is not in them |
+| `ShowScrollMarks` | `bool` | `false` | Marks at the top and bottom of each column of the time grid with the number of its items wholly above or below what is in sight, also those outside `StartHour` to `EndHour`; a click or a tap on one scrolls to the nearest of them, or to the end of the grid when it has none left there. The all-day lane has none, and they are not tab stops |
 | `MonthLanes` | `int` | `0` | Lanes of a month cell; `0` fits them to the row height. When a day has more items, the last lane shows how many are hidden |
 | `OverlapMode` | `CalendarOverlapMode` | `Columns` | Overlapping timed items side by side (`Columns`) or stacked with an offset (`Stack`) |
 | `ReadOnly` | `bool` | `false` | Stops selecting ranges, and moving and resizing items |
@@ -46,7 +47,7 @@ The view does not convert time zones: give `SecondaryOffset` for the shown range
 |---|---|---|
 | `RangeSelected` | `CalendarSelectEventArgs` | A click or a drag on empty space, with `Start`, `End`, `AllDay`, `Anchor` and `ResourceId` |
 | `ItemClicked` | `CalendarItemEventArgs` | A click, a tap, Enter or Space on an item, with `Item`, `Anchor` and `ResourceId` |
-| `ItemChanged` | `CalendarItemChangeEventArgs` | A move or a resize, with `Item` and the new `Start`, `End`, `AllDay` and `ResourceIds`; a move in the time grid, or of a timed item from the all-day lane to it, keeps the length and a resize keeps `Start`, to the tick |
+| `ItemChanged` | `CalendarItemChangeEventArgs` | A move or a resize, with `Item` and the new `Start`, `End`, `AllDay` and `ResourceIds`; a move in the time grid, or of a timed item from the all-day lane to it, keeps the length and a resize keeps the other end, to the tick |
 | `Dropped` | `CalendarDropEventArgs` | A `MusselCalendarDragSource` dropped on the view, with its `Value`, and `Start`, `End`, `AllDay`, `Anchor` and `ResourceId` as in `RangeSelected`; only a view with this set takes a drag source |
 | `MoreClicked` | `CalendarMoreEventArgs` | The hidden items of a month cell, with `Day`, every item of the day in `Items`, and `Anchor` |
 | `DayClicked` | `DateOnly` | The date of a day header, a month cell, a schedule day or a day of the year view |
@@ -67,21 +68,26 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 | Select a range | Click, or drag on empty space | Tap, or long press and drag | |
 | Open an item | Click | Tap | Enter or Space |
 | Move an item | Drag | Long press and drag | Alt+Left or Right to the previous or next shown day, Alt+Up or Down by a slot, Alt+Shift+Left or Right to the column of the previous or next resource |
-| Change the end | Drag the bottom edge | Long press on the bottom edge and drag | Alt+Shift+Up or Down |
+| Change the start | Drag the top edge, or the left edge of a bar | Long press on the edge and drag | |
+| Change the end | Drag the bottom edge, or the right edge of a bar | Long press on the edge and drag | Alt+Shift+Up or Down by a slot, or by a shown day for a bar |
 | Place a drag source | Drag it to the view | Long press on it and drag | |
 | Cancel a drag | Esc | A second finger, for a drag source | |
 
 On touch, a long press is 400 ms, and one released without moving acts as a tap.  
+An edge is 6 px for the mouse and the pen and 12 px on touch, and a third of the item at most. An item that goes on before or after midnight has square corners and no edge on that side.  
+A bar is an item in the all-day lane, or one of the month view other than a timed item within a day. Its edges go to the day under the pointer, also in another week of the month, and leave one day at least. A timed item shown as a bar keeps the times of both ends, and stops at the first day where the end is after the start. A side that goes on to another week, a hidden day or a day not shown has no edge.  
+An item partly outside `StartHour` to `EndHour` is cut there as at midnight, with its title from the top of what is left, and one wholly outside is not in the time grid; the current time line shows only within them.  
+When they hide hours, selecting, moving and resizing in the time grid stay within them: a click selects to `EndHour` at most, a move keeps the length, an end that is already outside goes no further out, and a resize leaves a slot in them. What is dropped on the time grid from elsewhere starts earlier to end by `EndHour`, or at `StartHour` when it is longer than the hours.  
 A drag of the view or of a drag source is also cancelled when the window loses focus, such as by switching to another app, and a mouse drag when the pointer moves without the button, as when the page missed the release; a press that has not started a drag then raises no click either. A drag released outside the view, also outside the window, ends as its preview shows.  
-When the app shows other days or another view during a drag, the drag goes on there; a change of the end or a range being selected on the time grid is cancelled when its day is no longer shown, and any drag when the new view has no place for it.  
+When the app shows other days or another view during a drag, the drag goes on there; a resize or a range being selected on the time grid is cancelled when its day is no longer shown, and any drag when the new view has no place for it.  
 While a pen is over the view, the root gets `data-pen` and the view does not pan, except in the schedule and the year views, so the pen selects and moves as a mouse does.  
-While a move, a change of the end or a drop waits for its answer, the calendar takes no other drag or key move, and the preview of a drop stays, also while the handler awaits a dialog; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
+While a move, a resize or a drop waits for its answer, the calendar takes no other drag or key move, and the preview of a drop stays, also while the handler awaits a dialog; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
 The schedule and the year views do not select or move: items of the schedule open by a click, a tap, Enter or Space, and a day of the year view raises `DayClicked`.  
 Each month of the year view is an ARIA grid named by its title. Tab stops at one day of the year; arrow keys move by a day (Left or Right) or a week (Up or Down), Home and End to the first and last day of the week, Page Up and Page Down by a month within the year, and Enter or Space raises `DayClicked`. With `MonthClicked`, Tab also stops at each month title, and Enter or Space on it raises `MonthClicked`. The date of today has `aria-current="date"` in every view.  
 
 A timed item dropped on the all-day lane becomes an all-day item of that day, and an all-day item dropped on the time grid gets `DefaultMinutes`; a timed item of 24 hours or more dropped from the all-day lane on the time grid keeps its length.  
 A drag near the top or bottom of the time grid scrolls it once the pointer has been in the time grid away from them, or has moved 4 px (8 px on touch) toward the edge since it came near it; this starts over when the pointer leaves where the drag scrolls, as for the all-day lane. So a drag that passes an edge on its way in, or starts near one and moves away, does not scroll it. On touch, moving before the long press scrolls the page.  
-A drag source goes to the time grid and the all-day lane of `Day`, `Week` and `Days`, and to the cells of `Month`. On the time grid it starts at the top of the slot under the pointer and keeps `Duration`; on days it is an all-day item of `Duration` rounded up to whole days, one day at least. One of 24 hours or more dropped on the time grid shows in the all-day lane once added. A drop that would end after the last day of the calendar raises nothing.  
+A drag source goes to the time grid and the all-day lane of `Day`, `Week` and `Days`, and to the cells of `Month`. On the time grid it starts at the top of the slot under the pointer, or earlier to end by `EndHour` when hours are hidden, and keeps `Duration`; on days it is an all-day item of `Duration` rounded up to whole days, one day at least. One of 24 hours or more dropped on the time grid shows in the all-day lane once added. A drop that would end after the last day of the calendar raises nothing.  
 
 ## 🖐️ MusselCalendarDragSource
 
@@ -153,7 +159,7 @@ Each day gets one column per resource in the order of `Resources`, under the hea
 | `Label` | The name of the day, such as a holiday; the tooltip of its date, which screen readers read after the date |
 | `Off` | A day off; its month cell, unless outside the month, its column of the time grid and its cell of the all-day lane get `--mussel-calendar-off` |
 | `Color` | A CSS color of its date, with the limits of `Color` of `CalendarItem`; the usual color when `null` or outside the limits |
-| `WorkStart`, `WorkEnd` | Working hours; the rest of its column in the time grid gets `--mussel-calendar-off` under the hour lines. A `WorkStart` later than `WorkEnd` is a shift past midnight, and the time from `WorkEnd` to `WorkStart` is shaded. Nothing more is shaded when one is missing, when they are equal, or on a day off |
+| `WorkStart`, `WorkEnd` | Working hours; the rest of the shown hours of its column in the time grid gets `--mussel-calendar-off` under the hour lines. A `WorkStart` later than `WorkEnd` is a shift past midnight, and the time from `WorkEnd` to `WorkStart` is shaded. Nothing more is shaded when one is missing, when they are equal, or on a day off |
 
 The dates of today, of the selected day of `MusselMiniMonth` and of days outside the month keep their look; days outside the month still get `Label`. The views do not write `Label` as text; show the names of holidays as items, such as read-only all-day items.  
 
@@ -182,8 +188,8 @@ Classes, styles and `data-*` attributes are not exported: colors, lines and text
 
 | `CalendarSvgExportOptions` | Default | Description |
 |---|---|---|
-| `Hours` | `Items` | `CalendarExportHours` of the time grid: `Items` (from the hour of the start of the first timed item of the shown days to the end of the hour of the last, an hour at least, or the whole day without timed items) or `Visible` (the hours shown on the screen) |
-| `StartHour`, `EndHour` | `null` | The hours of the time grid in place of `Hours`, such as `7` and `21`; used only when both are given, from 0 to 24, with `StartHour` before `EndHour` |
+| `Hours` | `Items` | `CalendarExportHours` of the time grid: `Items` (from the hour of the start of the first timed item of the shown days to the end of the hour of the last, an hour at least, within `StartHour` to `EndHour` of the view, or all of these without timed items in them) or `Visible` (the hours shown on the screen) |
+| `StartHour`, `EndHour` | `null` | The hours of the time grid in place of `Hours`, such as `7` and `21`; used only when both are given, from 0 to 24, with `StartHour` before `EndHour`, and only as far as the view shows them. When it shows none of them, `Hours` is used |
 | `Background` | `Theme` | `CalendarExportBackground`: `Theme` (the background of the view as it shows on the page) or `Transparent` (without it; days off, items and the other colors are drawn) |
 | `EmbedFonts` | `false` | Embeds the fonts the page loaded with `@font-face` and the view uses |
 

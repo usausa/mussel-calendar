@@ -652,11 +652,12 @@ function prepare(root, startHour, endHour) {
     };
     const body = element.querySelector('.mc-body');
     if (body !== null) {
-        const columns = body.querySelector('.mc-columns');
-        const hourHeight = columns === null ? 0 : columns.getBoundingClientRect().height / 24;
+        const gridHeight = body.querySelector('.mc-columns')?.getBoundingClientRect().height ?? 0;
+        const firstHour = Number(root.dataset.startHour);
+        const hourHeight = gridHeight / (Number(root.dataset.endHour) - firstHour);
         const given = Number.isFinite(startHour) && Number.isFinite(endHour) && (endHour > startHour);
-        const top = given ? startHour * hourHeight : visible.top;
-        const height = given ? (endHour - startHour) * hourHeight : visible.height;
+        const top = given ? (startHour - firstHour) * hourHeight : visible.top;
+        const height = given ? (endHour - startHour) * hourHeight : Math.min(visible.height, gridHeight - visible.top);
         force(body, { flex: 'none', height: `${Math.max(height, 0)}px`, 'min-height': '0px', 'max-height': 'none', 'overflow-y': 'hidden' });
         body.scrollTop = top;
         markColumns(body);
