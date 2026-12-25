@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
+using MusselCalendar.Internal;
+
 public sealed class CalendarExportTests : BunitContext
 {
     private static readonly DateOnly Thursday = new(2026, 11, 12);
@@ -85,7 +87,7 @@ public sealed class CalendarExportTests : BunitContext
         await cut.InvokeAsync(() => cut.Instance.ExportImageAsync(new CalendarImageExportOptions { Scale = 0.5, Quality = 0 }));
         await cut.InvokeAsync(() => cut.Instance.ExportImageAsync(new CalendarImageExportOptions { Scale = 4, Quality = 1 }));
 
-        Assert.Equal([(1d, 0.92d), (1d, 0.92d), (1d, 0.92d), (1d, 0.92d), (0.5d, 0d), (4d, 1d)], runtime.Module.Exports.Select(static args => ((double)args[4]!, (double)args[5]!)));
+        Assert.Equal([(1d, 0.92d), (1d, 0.92d), (1d, 0.92d), (1d, 0.92d), (0.5d, 0d), (4d, 1d)], runtime.Module.Exports.Select(static args => ((double)args[5]!, (double)args[6]!)));
     }
 
     [Fact]
@@ -159,7 +161,7 @@ public sealed class CalendarExportTests : BunitContext
     public async Task TheContentIsReadFromTheScriptFromItsStart()
     {
         var cut = Show(CalendarViewKind.Week, []);
-        runtime.Module.Content = "<svg/>"u8.ToArray();
+        runtime.Image.Data = "<svg/>"u8.ToArray();
 
         var result = await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync());
 
@@ -167,6 +169,7 @@ public sealed class CalendarExportTests : BunitContext
         using var reader = new StreamReader(result.Content!);
         Assert.Equal("<svg/>", await reader.ReadToEndAsync(Xunit.TestContext.Current.CancellationToken));
         Assert.Equal([1], runtime.Module.Takes);
+        Assert.Empty(runtime.Module.Drops);
     }
 
     [Fact]
@@ -179,6 +182,7 @@ public sealed class CalendarExportTests : BunitContext
 
         Assert.Equal((null, CalendarExportError.TooLarge), (result.Content, result.Error));
         Assert.Empty(runtime.Module.Takes);
+        Assert.Equal([1], runtime.Module.Drops);
     }
 
     [Fact]
@@ -230,6 +234,92 @@ public sealed class CalendarExportTests : BunitContext
     }
 
     [Fact]
+    public async Task CancellingAnExportWhileItsImageIsBuiltDropsTheImage()
+    {
+        var cut = Show(CalendarViewKind.Week, []);
+        await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync());
+        runtime.Module.Hold = new TaskCompletionSource().Task;
+        runtime.Module.DropHold = new TaskCompletionSource().Task;
+        using var cancellation = new CancellationTokenSource();
+        Task<CalendarExportResult>? pending = null;
+        await cut.InvokeAsync(() =>
+        {
+            pending = cut.Instance.ExportImageAsync(null, cancellation.Token);
+        });
+        await cut.WaitForAssertionAsync(() => Assert.Equal(2, runtime.Module.Exports.Count));
+
+        await cut.InvokeAsync(cancellation.CancelAsync);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending!.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken));
+        runtime.Module.Hold = Task.CompletedTask;
+        await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync(null, Xunit.TestContext.Current.CancellationToken));
+        Assert.Equal([1, 2, 3], runtime.Module.Exports.Select(static args => (int)args[1]!));
+        Assert.Equal([1, 3], runtime.Module.Takes);
+        Assert.Equal([2], runtime.Module.Drops);
+    }
+
+    [Fact]
+    public async Task CancellingAnExportWhileItsImageIsTakenReleasesTheImage()
+    {
+        var cut = Show(CalendarViewKind.Week, []);
+        var hold = new TaskCompletionSource();
+        runtime.Module.TakeHold = hold.Task;
+        using var cancellation = new CancellationTokenSource();
+        Task<CalendarExportResult>? pending = null;
+        await cut.InvokeAsync(() =>
+        {
+            pending = cut.Instance.ExportSvgAsync(null, cancellation.Token);
+        });
+        await cut.WaitForAssertionAsync(() => Assert.Equal([1], runtime.Module.Takes));
+
+        await cut.InvokeAsync(cancellation.CancelAsync);
+        hold.SetResult();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending!.WaitAsync(TimeSpan.FromSeconds(10), Xunit.TestContext.Current.CancellationToken));
+        Assert.Equal(1, runtime.Image.Releases);
+        Assert.Empty(runtime.Module.Drops);
+    }
+
+    [Fact]
+    public async Task AConnectionLostWhileTheImageIsTakenEndsTheExportWithoutContent()
+    {
+        var cut = Show(CalendarViewKind.Week, []);
+        runtime.Module.TakeHold = Task.FromException(new JSDisconnectedException("gone"));
+
+        var result = await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync());
+
+        Assert.Equal((null, null), (result.Content, result.Error));
+        Assert.Equal([1], runtime.Module.Takes);
+    }
+
+    [Fact]
+    public async Task AScriptThatTheBrowserCannotReleaseDoesNotLoseTheImage()
+    {
+        var cut = Show(CalendarViewKind.Week, []);
+        foreach (var error in new Exception[] { new JSException("failed"), new JSDisconnectedException("gone"), new OperationCanceledException(), new ObjectDisposedException("module") })
+        {
+            runtime.Module.ReleaseError = error;
+
+            var result = await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync());
+
+            Assert.NotNull(result.Content);
+        }
+    }
+
+    [Fact]
+    public async Task AnImageThatTheBrowserCannotDropIsLeft()
+    {
+        foreach (var error in new Exception[] { new JSException("failed"), new JSDisconnectedException("gone"), new OperationCanceledException(), new ObjectDisposedException("module") })
+        {
+            var module = new FailingReference(error);
+            await using (module)
+            {
+                await ScriptCalls.DropExportAsync(module, 1);
+            }
+        }
+    }
+
+    [Fact]
     public async Task PrintOptionsReachTheScript()
     {
         var cut = Show(CalendarViewKind.Week, [Timed("a", Thursday, 9, 30, 70)]);
@@ -258,11 +348,11 @@ public sealed class CalendarExportTests : BunitContext
     private (string Format, bool Background, bool Fonts, double Scale, double Quality) Options(int index)
     {
         var args = runtime.Module.Exports[index];
-        return ((string)args[1]!, (bool)args[2]!, (bool)args[3]!, (double)args[4]!, (double)args[5]!);
+        return ((string)args[2]!, (bool)args[3]!, (bool)args[4]!, (double)args[5]!, (double)args[6]!);
     }
 
     private List<(double? Start, double? End)> Hours() =>
-        [.. runtime.Module.Exports.Select(static args => ((double?)args[6], (double?)args[7]))];
+        [.. runtime.Module.Exports.Select(static args => ((double?)args[7], (double?)args[8]))];
 
     public sealed class ExportHost : ComponentBase
     {

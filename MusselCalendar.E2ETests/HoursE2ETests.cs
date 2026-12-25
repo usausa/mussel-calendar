@@ -75,9 +75,11 @@ public sealed class HoursE2ETests(AppFixture app) : IClassFixture<AppFixture>, I
         await sample.Page.Mouse.ClickAsync(late.X, late.Y);
         await Expect(text).ToHaveTextAsync(new Regex(" 17:45 – 18:00$"));
         await cancel.ClickAsync();
+        await Expect(text).ToHaveCountAsync(0);
         await DragAsync(sample, late, (late.X, late.Y + 60));
         await Expect(text).ToHaveTextAsync(new Regex(" 17:45 – 18:00$"));
         await cancel.ClickAsync();
+        await Expect(text).ToHaveCountAsync(0);
         await DragAsync(sample, early, (early.X, early.Y - 80));
         await Expect(text).ToHaveTextAsync(new Regex(" 8:00 – 8:45$"));
     }
@@ -185,8 +187,8 @@ public sealed class HoursE2ETests(AppFixture app) : IClassFixture<AppFixture>, I
                 async () => {
                     const script = await import('./_content/MusselCalendar/MusselCalendarExport.js');
                     const root = document.querySelector('.mussel-calendar');
-                    const id = await script.exportView(root, 'svg', true, false, 1, 1, {{hours}});
-                    const svg = new DOMParser().parseFromString(await script.takeExport(root, id).text(), 'image/svg+xml').documentElement;
+                    await script.exportView(root, -1, 'svg', true, false, 1, 1, {{hours}});
+                    const svg = new DOMParser().parseFromString(await script.takeExport(root, -1).text(), 'image/svg+xml').documentElement;
                     const texts = (selector, pattern) => [...svg.querySelectorAll(selector)].map((text) => text.textContent).filter((text) => pattern.test(text)).join(' ');
                     return [svg.getAttribute('height'), texts('text', /^[0-9]+:00$/), texts('text[font-size="11"][font-weight="500"]', /^[0-9]+$/)];
                 }

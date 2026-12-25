@@ -36,7 +36,12 @@ public sealed class SamplePage(IBrowserContext context, IPage page) : IAsyncDisp
         await page.Mouse.UpAsync().ConfigureAwait(true);
     }
 
-    public Task ShowAsync(string view) => page.GetByRole(AriaRole.Checkbox, new() { Name = view, Exact = true }).ClickAsync();
+    public async Task ShowAsync(string view)
+    {
+        var toggle = page.GetByRole(AriaRole.Checkbox, new() { Name = view, Exact = true });
+        await toggle.ClickAsync().ConfigureAwait(true);
+        await Assertions.Expect(toggle).ToBeCheckedAsync().ConfigureAwait(true);
+    }
 
     public static Task TouchAsync(ILocator target, int milliseconds, string end) =>
         target.EvaluateAsync(

@@ -121,6 +121,7 @@ A small month to pick a date, also without `MusselCalendarView`. Other attribute
 | `Culture` | `CultureInfo?` | `null` | The month title and weekday names; the current culture when `null`, written with the Gregorian calendar |
 | `TimeProvider` | `TimeProvider?` | `null` | Today; the system clock when `null` |
 
+On Interactive Server, the defaults of `Date` and `TimeProvider` come from the clock and time zone of the server, as in the view.  
 The arrow buttons change the shown month without changing `Date`. `MonthChanged` reports every change of the shown month: by the buttons, by the keys, and, without `Month`, by a new `Date` in another month.  
 The days are an ARIA grid like the date picker of the WAI-ARIA Authoring Practices, named by the title, which is announced when the month changes. Tab stops at one day (the selected date, or the first day of the shown month); arrow keys move by a day or a week, Home and End to the first and last day of the week, Page Up and Page Down by a month and with Shift by a year, and Enter or Space selects. Moving out of the shown month shows the month of the day. The selected date has `aria-selected` and today `aria-current="date"`.  
 

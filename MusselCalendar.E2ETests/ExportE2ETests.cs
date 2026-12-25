@@ -293,6 +293,28 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
         Assert.Equal([0, 1], counts);
     }
 
+    [Fact]
+    public async Task AnImageDroppedWhileItIsBuiltIsNotKept()
+    {
+        var sample = await OpenAsync(string.Empty, "server");
+
+        var sizes = await sample.Page.EvaluateAsync<int[]>(
+            """
+            async () => {
+                const { exportView, takeExport, dropExport } = await import('./_content/MusselCalendar/MusselCalendarExport.js');
+                const root = document.querySelector('.mussel-calendar');
+                const kept = exportView(root, -1, 'png', true, true, 1, 0.92, 0, 24);
+                const dropped = exportView(root, -2, 'png', true, true, 1, 0.92, 0, 24);
+                dropExport(root, -2);
+                await Promise.all([kept, dropped]);
+                return [takeExport(root, -1).size, takeExport(root, -1).size, takeExport(root, -2).size];
+            }
+            """);
+
+        Assert.True(sizes[0] > 0);
+        Assert.Equal([0, 0], sizes[1..]);
+    }
+
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task AnImageTooLargeForTheBrowserGivesTheReason(string mode)
@@ -388,7 +410,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
         page.EvaluateAsync<string>("() => [...document.querySelectorAll('style')].find((style) => style.textContent.includes('.mussel-calendar-print'))?.textContent ?? ''");
 
     private static Task<string> ScriptSvgAsync(IPage page) =>
-        page.EvaluateAsync<string>("async () => { const module = await import('./_content/MusselCalendar/MusselCalendarExport.js'); const root = document.querySelector('.mussel-calendar'); const id = await module.exportView(root, 'svg', true, false, 1, 1, 0, 24); return await module.takeExport(root, id).text(); }");
+        page.EvaluateAsync<string>("async () => { const module = await import('./_content/MusselCalendar/MusselCalendarExport.js'); const root = document.querySelector('.mussel-calendar'); await module.exportView(root, -1, 'svg', true, false, 1, 1, 0, 24); return await module.takeExport(root, -1).text(); }");
 
     private static async Task OpenMenuAsync(SamplePage sample)
     {

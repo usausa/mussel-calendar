@@ -17,6 +17,8 @@ internal sealed class CalendarExporter
 
     private readonly List<TaskCompletionSource> rendering = [];
 
+    private int exportCount;
+
     public bool Disposed { get; private set; }
 
     public void Building()
@@ -128,6 +130,7 @@ internal sealed class CalendarExporter
         var element = Check(target.Root);
         var rendered = Wait(target.Render);
         IJSObjectReference? module = null;
+        var pending = 0;
         try
         {
             await rendered.Task.WaitAsync(cancellationToken).ConfigureAwait(true);
@@ -138,18 +141,24 @@ internal sealed class CalendarExporter
 
             var hours = target.HoursOf(choice.Hours, choice.Start, choice.End);
             module = await target.Runtime.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath).ConfigureAwait(true);
-            var id = await module.InvokeAsync<int>("exportView", cancellationToken, element, options.Format, options.Background, options.Fonts, options.Scale, options.Quality, hours?.Start, hours?.End).ConfigureAwait(true);
-            if (Disposed || (id == Empty))
+            pending = ++exportCount;
+            var state = await module.InvokeAsync<int>("exportView", cancellationToken, element, pending, options.Format, options.Background, options.Fonts, options.Scale, options.Quality, hours?.Start, hours?.End).ConfigureAwait(true);
+            if (Disposed || (state == Empty))
             {
                 return new CalendarExportResult(null, null);
             }
 
-            if (id == TooLarge)
+            if (state == TooLarge)
             {
                 return new CalendarExportResult(null, CalendarExportError.TooLarge);
             }
 
-            var reference = await module.InvokeAsync<IJSStreamReference>("takeExport", cancellationToken, element, id).ConfigureAwait(true);
+            if (await ScriptCalls.TakeExportAsync(module, element, pending).ConfigureAwait(true) is not { } reference)
+            {
+                return new CalendarExportResult(null, null);
+            }
+
+            pending = 0;
             await using (reference.ConfigureAwait(true))
             {
                 if (Disposed)
@@ -177,6 +186,11 @@ internal sealed class CalendarExporter
         }
         finally
         {
+            if ((module is not null) && (pending > 0))
+            {
+                _ = ScriptCalls.DropExportAsync(module, element, pending);
+            }
+
             await EndAsync(rendered, module).ConfigureAwait(true);
         }
     }

@@ -24,10 +24,9 @@ const COPIED = [
     'flex-grow', 'flex-shrink', 'flex-basis', 'align-self', 'justify-self', 'order', 'grid-row-start', 'grid-row-end', 'grid-column-start', 'grid-column-end',
 ];
 const results = new WeakMap();
-let exportCount = 0;
 let printing = null;
 
-export async function exportView(root, format, background, fonts, scale, quality, startHour, endHour) {
+export async function exportView(root, id, format, background, fonts, scale, quality, startHour, endHour) {
     if (!root.isConnected) {
         return 0;
     }
@@ -38,36 +37,44 @@ export async function exportView(root, format, background, fonts, scale, quality
     }
 
     const piece = pieces[0];
+    const result = addResult(root, id);
     const css = fonts ? await embedFonts(piece.families, new Map()) : '';
     const text = compose(piece, css);
-    let blob;
     if (format === 'svg') {
-        blob = new Blob([text], { type: 'image/svg+xml' });
+        result.blob = new Blob([text], { type: 'image/svg+xml' });
     } else {
-        const result = await rasterize(text, piece.width, piece.height, { format, scale, quality });
-        if (result.tooLarge) {
+        const image = await rasterize(text, piece.width, piece.height, { format, scale, quality });
+        if (image.tooLarge) {
             return -1;
         }
 
-        blob = result.blob;
+        result.blob = image.blob;
     }
 
-    exportCount++;
+    return 1;
+}
+
+function addResult(root, id) {
+    const result = { blob: null };
     let stored = results.get(root);
     if (!stored) {
         stored = new Map();
         results.set(root, stored);
     }
 
-    stored.set(exportCount, blob);
-    return exportCount;
+    stored.set(id, result);
+    return result;
 }
 
 export function takeExport(root, id) {
     const stored = results.get(root);
-    const blob = stored?.get(id) ?? new Blob([]);
+    const blob = stored?.get(id)?.blob ?? new Blob([]);
     stored?.delete(id);
     return blob;
+}
+
+export function dropExport(root, id) {
+    results.get(root)?.delete(id);
 }
 
 export function printView(root, startHour, endHour, orientation) {
