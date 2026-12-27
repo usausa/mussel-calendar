@@ -11,7 +11,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `DayCount` | `int` | `4` | Days of `Days` |
 | `FirstDayOfWeek` | `DayOfWeek` | `Sunday` | The first day of `Week`, `Month` and `Year` |
 | `HiddenDays` | `IReadOnlyCollection<DayOfWeek>` | empty | Days of the week that `Week`, `Days` and `Month` leave out, such as Saturday and Sunday; `Days` shows `DayCount` days from `Date` without them, and `Day` shows any day. An item over them shows on the shown days; every day given hides none |
-| `ShowWeekNumbers` | `bool` | `false` | Writes the week number of each row of `Month` in a column at its left: the ISO 8601 week of the Monday of the row, whatever `FirstDayOfWeek` is. The other views do not write it |
+| `ShowWeekNumbers` | `bool` | `false` | Writes the week number of each row of `Month` in a column at its left: the ISO 8601 week of the Thursday of the row, whatever `FirstDayOfWeek` is. The other views do not write it |
 | `Items` | `IReadOnlyList<CalendarItem>` | empty | The items to show |
 | `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |

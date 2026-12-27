@@ -45,6 +45,34 @@ public sealed class HoursE2ETests(AppFixture app) : IClassFixture<AppFixture>, I
         Task ExpectScrollAsync(int top) => sample.Page.WaitForFunctionAsync("top => Math.abs(document.querySelector('.mc-body').scrollTop - top) < 1", top);
     }
 
+    [Theory]
+    [InlineData("週")]
+    [InlineData("日")]
+    public async Task TheTimeGridAppearsAtTheHourToStartFromOnASlowConnection(string view)
+    {
+        var sample = opened = await app.OpenAsync(string.Empty, "server", delay: 50);
+        await sample.Page.EvaluateAsync(
+            """
+            () => {
+                window.tops = [];
+                const watch = () => {
+                    const body = document.querySelector('.mc-body');
+                    if (body !== null) {
+                        window.tops.push(Math.round(body.scrollTop));
+                    }
+                    requestAnimationFrame(watch);
+                };
+                requestAnimationFrame(watch);
+            }
+            """);
+
+        await sample.ShowAsync(view);
+        await sample.Page.WaitForFunctionAsync("() => window.tops.length >= 30");
+
+        var tops = await sample.Page.EvaluateAsync<int[]>("() => [...new Set(window.tops)]");
+        Assert.Equal([(First * HourHeight) - 8], tops);
+    }
+
     [Fact]
     public async Task MarksCountTheItemsOutsideTheHoursAndGoToTheirEnd()
     {

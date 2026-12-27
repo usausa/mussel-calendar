@@ -246,7 +246,10 @@ class Calendar {
         });
         this.resizeObserver.observe(root);
         this.observer = new MutationObserver(() => this.watch());
-        this.observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-outside'] });
+        this.observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-outside', 'data-start-hour', 'data-end-hour'] });
+        this.shownBody = null;
+        this.shownHours = '';
+        this.showHours();
         calendars.set(root, this);
     }
 
@@ -285,11 +288,15 @@ class Calendar {
         return (this.root.dataset.drop === 'true') && !this.readOnly && !this.drag && !this.pending && !this.settling && !!this.root.querySelector('.mc-column, .mc-cell');
     }
 
-    scroll(hour) {
-        const body = this.root.querySelector('.mc-body');
-        if (body) {
-            body.scrollTop = Math.max(((hour - (this.firstMinute / 60)) * this.hourHeight) - SCROLL_MARGIN, 0);
+    showHours() {
+        const { scrollHour, startHour, endHour } = this.root.dataset;
+        const body = scrollHour ? this.root.querySelector('.mc-body') : null;
+        const hours = `${startHour}-${endHour}`;
+        if (body && ((body !== this.shownBody) || (hours !== this.shownHours))) {
+            body.scrollTop = Math.max(((scrollHour - startHour) * this.hourHeight) - SCROLL_MARGIN, 0);
         }
+        this.shownBody = body;
+        this.shownHours = hours;
     }
 
     fit() {
@@ -318,6 +325,7 @@ class Calendar {
     }
 
     watch() {
+        this.showHours();
         if (this.watching === 0) {
             this.watching = requestAnimationFrame(() => {
                 this.watching = 0;
@@ -1507,11 +1515,9 @@ class MiniMonth {
     }
 }
 
-export function attach(root, dotnet, scrollHour) {
+export function attach(root, dotnet) {
     const calendar = new Calendar(root, dotnet);
-    calendar.scroll(scrollHour);
     return {
-        scroll: (hour) => calendar.scroll(hour),
         fit: () => calendar.fit(),
         ready: () => {
             root.dataset.attached = '';

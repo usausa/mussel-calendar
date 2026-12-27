@@ -73,6 +73,7 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
 
         var cell = await sample.Calendar.Locator($".mc-allday-cell[data-date='{date}'][data-resource='個人']").BoundingBoxAsync() ?? throw new InvalidOperationException("The cell is not shown.");
         await sample.DropAsync(sample.Source("メールの返信"), cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
+        await sample.Page.WaitForFunctionAsync("() => window.answered === 1");
         var holiday = await sample.Calendar.Locator($".mc-column[data-date='{date}'][data-resource='祝日']").BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
         await sample.DropAsync(sample.Source("資料の作成"), holiday.X + (holiday.Width / 2), holiday.Y + (11 * HourHeight));
         await sample.Page.WaitForFunctionAsync("() => window.answered === 2");
@@ -124,6 +125,7 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         var (x, y) = (cell.X + (cell.Width / 2), cell.Y + (cell.Height / 2));
 
         await page.GetByLabel("操作").SelectOptionAsync("1");
+        await Expect(sample.Calendar).ToHaveAttributeAsync("data-read-only", "true");
         await sample.LiftAsync(source, x, y);
         Assert.Equal(0, await sample.Previews.CountAsync());
         await page.Keyboard.PressAsync("Escape");

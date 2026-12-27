@@ -166,10 +166,12 @@ public sealed class ResizeE2ETests(AppFixture app) : IClassFixture<AppFixture>, 
         await Expect(sample.Calendar.Locator(view == "週" ? ".mc-timegrid" : ".mc-month")).ToBeVisibleAsync();
         var trip = Bar(sample, "出張").First;
         var first = await FirstOfAsync(trip);
+        await sample.CountCallsAsync("OnExtendDaysAsync");
 
         foreach (var (key, days) in new[] { ("Alt+Shift+ArrowDown", "4"), ("Alt+Shift+ArrowUp", "3"), ("Alt+Shift+ArrowUp", "2"), ("Alt+Shift+ArrowUp", "1"), ("Alt+Shift+ArrowUp", "1"), ("Alt+ArrowDown", "1"), ("Alt+Shift+ArrowDown", "2") })
         {
             await trip.PressAsync(key);
+            await sample.Page.WaitForFunctionAsync("() => window.answered === window.sent.length");
             await Expect(trip).ToHaveAttributeAsync("data-days", days);
             await Expect(trip).ToBeFocusedAsync();
         }

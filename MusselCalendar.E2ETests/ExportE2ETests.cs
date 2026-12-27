@@ -260,6 +260,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
         var page = sample.Page;
         await sample.ShowAsync("スケジュール");
         await Expect(sample.Calendar.Locator(".mc-schedule-day").First).ToBeVisibleAsync();
+        await page.WaitForFunctionAsync("() => { const list = document.querySelector('.mc-schedule'); return list.scrollHeight - list.scrollTop >= list.clientHeight * 2; }");
         await RecordPrintsAsync(page);
 
         await page.Locator("[data-action=print]").ClickAsync();
@@ -414,6 +415,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
 
     private static async Task OpenMenuAsync(SamplePage sample)
     {
+        await Expect(sample.Page.Locator("[data-action=export-svg]")).ToHaveCountAsync(0).ConfigureAwait(true);
         await sample.Page.Locator("[data-action=export] button").ClickAsync().ConfigureAwait(true);
         await Expect(sample.Page.Locator("[data-action=export-svg]")).ToBeVisibleAsync().ConfigureAwait(true);
     }

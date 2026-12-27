@@ -61,8 +61,6 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private HourRange hours = HourRange.Whole;
 
-    private HourRange? shownHours;
-
     private List<CalendarItem> shownItems = [];
 
     private List<DateOnly> shownDays = [];
@@ -96,8 +94,6 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private DateOnly? scheduleEnd;
 
     private int scheduleMisses;
-
-    private bool pendingScroll;
 
     private bool pendingFit;
 
@@ -269,7 +265,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string? ScheduleMoreText => CanExtendSchedule ? "true" : null;
 
-    private bool ShowsTimeGrid => View is CalendarViewKind.Day or CalendarViewKind.Week or CalendarViewKind.Days;
+    private int? GridScrollHour => View is CalendarViewKind.Day or CalendarViewKind.Week or CalendarViewKind.Days ? ScrollHour : null;
 
     private bool IsDual => SecondaryOffset.HasValue;
 
@@ -367,9 +363,6 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        HourRange? showing = ShowsTimeGrid ? hours : null;
-        var scroll = (showing is not null) && (showing != shownHours);
-        shownHours = showing;
         var key = FitKey;
         var fit = (key != fitKey) && (key > 0);
         fitKey = key;
@@ -383,14 +376,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
             if (instance is null)
             {
-                pendingScroll |= scroll;
                 pendingFit |= fit;
                 return;
-            }
-
-            if (scroll)
-            {
-                await instance.InvokeVoidAsync("scroll", ScrollHour).ConfigureAwait(true);
             }
 
             if (fit)
@@ -522,7 +509,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             }
 
             self = DotNetObjectReference.Create(new CalendarScriptBridge(this));
-            var attached = await module.InvokeAsync<IJSObjectReference>("attach", element, self, ScrollHour).ConfigureAwait(true);
+            var attached = await module.InvokeAsync<IJSObjectReference>("attach", element, self).ConfigureAwait(true);
             instance = attached;
             if (IsDisposed)
             {
@@ -530,13 +517,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
                 return;
             }
 
-            if (pendingScroll)
-            {
-                pendingScroll = false;
-                await ScriptCalls.SendAsync(attached, "scroll", ScrollHour).ConfigureAwait(true);
-            }
-
-            if (pendingFit && !IsDisposed)
+            if (pendingFit)
             {
                 pendingFit = false;
                 await ScriptCalls.SendAsync(attached, "fit").ConfigureAwait(true);

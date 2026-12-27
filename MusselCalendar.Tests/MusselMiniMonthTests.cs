@@ -32,7 +32,7 @@ public sealed class MusselMiniMonthTests : BunitContext
     }
 
     [Fact]
-    public void WeekNumbersHeadEachRowWithTheIsoWeekOfItsMonday()
+    public void WeekNumbersHeadEachRowWithTheIsoWeekOfItsThursday()
     {
         var cut = Render<MusselMiniMonth>(static parameters => parameters
             .Add(static p => p.Date, Thursday)
@@ -50,6 +50,25 @@ public sealed class MusselMiniMonthTests : BunitContext
 
         cut.Render(static parameters => parameters.Add(static p => p.ShowWeekNumbers, false));
         Assert.Empty(cut.FindAll(".mm-week-number, .mm-week-head"));
+    }
+
+    [Theory]
+    [InlineData(DayOfWeek.Sunday)]
+    [InlineData(DayOfWeek.Monday)]
+    [InlineData(DayOfWeek.Tuesday)]
+    [InlineData(DayOfWeek.Wednesday)]
+    [InlineData(DayOfWeek.Thursday)]
+    [InlineData(DayOfWeek.Friday)]
+    [InlineData(DayOfWeek.Saturday)]
+    public void AThursdayHasTheSameWeekNumberWhateverTheFirstDayOfTheWeekIs(DayOfWeek first)
+    {
+        var cut = Render<MusselMiniMonth>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.FirstDayOfWeek, first)
+            .Add(static p => p.ShowWeekNumbers, true)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        Assert.Equal("46", cut.FindAll("tbody tr").Single(static x => x.QuerySelector(".mm-selected") is not null).QuerySelector(".mm-week-number")!.TextContent);
     }
 
     [Fact]

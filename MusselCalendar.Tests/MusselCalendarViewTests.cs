@@ -88,41 +88,22 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
-    public async Task AScrollAskedForWhileTheScriptIsAttachingRunsAfterIt()
-    {
-        var runtime = new LateRuntime { Module = { Hold = "attach" } };
-        Services.AddSingleton<IJSRuntime>(runtime);
-        var cut = Render<MusselCalendarView>(static parameters => parameters
-            .Add(static p => p.View, CalendarViewKind.Month)
-            .Add(static p => p.Date, Thursday)
-            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
-        await cut.InvokeAsync(() => runtime.Import.SetResult(runtime.Module));
-        await cut.WaitForAssertionAsync(() => Assert.Contains("attach", runtime.Module.Calls));
-
-        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Week));
-        await cut.InvokeAsync(runtime.Module.Resume.SetResult);
-
-        await cut.WaitForAssertionAsync(() => Assert.Contains("scroll", runtime.Module.Calls));
-    }
-
-    [Fact]
     public async Task AFailedCallBeforeTheScriptIsAttachedDoesNotStopTheRest()
     {
-        var runtime = new LateRuntime { Module = { Hold = "attach", Fail = "scroll" } };
+        var runtime = new LateRuntime { Module = { Hold = "attach", Fail = "fit" } };
         Services.AddSingleton<IJSRuntime>(runtime);
         var cut = Render<MusselCalendarView>(static parameters => parameters
-            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.View, CalendarViewKind.Week)
             .Add(static p => p.Date, Thursday)
             .Add(static p => p.Culture, CultureInfo.InvariantCulture));
         await cut.InvokeAsync(() => runtime.Import.SetResult(runtime.Module));
         await cut.WaitForAssertionAsync(() => Assert.Contains("attach", runtime.Module.Calls));
 
-        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Week));
         cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Month));
         await cut.InvokeAsync(runtime.Module.Resume.SetResult);
 
         await cut.WaitForAssertionAsync(() => Assert.Contains("ready", runtime.Module.Calls));
-        Assert.Equal(["attach", "scroll", "fit", "ready"], runtime.Module.Calls);
+        Assert.Equal(["attach", "fit", "ready"], runtime.Module.Calls);
         Assert.False(Renderer.UnhandledException.IsCompleted);
     }
 
@@ -215,20 +196,20 @@ public sealed class MusselCalendarViewTests : BunitContext
     [Fact]
     public async Task DisposingWhileACallThatWaitedRunsStopsTheRest()
     {
-        var runtime = new LateRuntime { Module = { Hold = "scroll" } };
+        var runtime = new LateRuntime { Module = { Hold = "fit" } };
         Services.AddSingleton<IJSRuntime>(runtime);
         var cut = Render<MusselCalendarView>(static parameters => parameters
-            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.View, CalendarViewKind.Week)
             .Add(static p => p.Date, Thursday)
             .Add(static p => p.Culture, CultureInfo.InvariantCulture));
-        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Week));
         cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Month));
         await cut.InvokeAsync(() => runtime.Import.SetResult(runtime.Module));
-        await cut.WaitForAssertionAsync(() => Assert.Contains("scroll", runtime.Module.Calls));
+        await cut.WaitForAssertionAsync(() => Assert.Contains("fit", runtime.Module.Calls));
 
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         await cut.InvokeAsync(runtime.Module.Resume.SetResult);
 
+        Assert.DoesNotContain("ready", runtime.Module.Calls);
         Assert.False(Renderer.UnhandledException.IsCompleted);
     }
 
@@ -389,7 +370,7 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
-    public void TheMonthWritesTheIsoWeekOfTheMondayOfEachRow()
+    public void TheMonthWritesTheIsoWeekOfTheThursdayOfEachRow()
     {
         var cut = Render<MusselCalendarView>(static parameters => parameters
             .Add(static p => p.View, CalendarViewKind.Month)
@@ -1473,25 +1454,22 @@ public sealed class MusselCalendarViewTests : BunitContext
         }
     }
 
-    [Fact]
-    public async Task TheGridScrollsAgainOnlyWhenTheHoursChange()
+    [Theory]
+    [InlineData(CalendarViewKind.Day, "13")]
+    [InlineData(CalendarViewKind.Week, "13")]
+    [InlineData(CalendarViewKind.Days, "13")]
+    [InlineData(CalendarViewKind.Month, null)]
+    [InlineData(CalendarViewKind.Year, null)]
+    [InlineData(CalendarViewKind.Schedule, null)]
+    public void TheHourToStartFromIsWrittenForTheTimeGrid(CalendarViewKind view, string? hour)
     {
-        var runtime = new LateRuntime();
-        Services.AddSingleton<IJSRuntime>(runtime);
-        var cut = Render<MusselCalendarView>(static parameters => parameters
+        var cut = Render<MusselCalendarView>(parameters => parameters
             .Add(static p => p.Date, Thursday)
-            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
-        await cut.InvokeAsync(() => runtime.Import.SetResult(runtime.Module));
-        await cut.WaitForAssertionAsync(() => Assert.Contains("ready", runtime.Module.Calls));
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture)
+            .Add(static p => p.View, view)
+            .Add(static p => p.ScrollHour, 13));
 
-        cut.Render(static parameters => parameters.Add(static p => p.Date, Thursday.AddDays(7)).Add(static p => p.HourHeight, 60));
-        cut.Render(static parameters => parameters.Add(static p => p.StartHour, 30));
-        Assert.DoesNotContain("scroll", runtime.Module.Calls);
-
-        cut.Render(static parameters => parameters.Add(static p => p.StartHour, 8));
-        cut.Render(static parameters => parameters.Add(static p => p.EndHour, 18));
-        cut.Render(static parameters => parameters.Add(static p => p.Date, Thursday));
-        await cut.WaitForAssertionAsync(() => Assert.Equal(2, runtime.Module.Calls.Count(static x => x == "scroll")));
+        Assert.Equal(hour, cut.Find(".mussel-calendar").GetAttribute("data-scroll-hour"));
     }
 
     [Fact]

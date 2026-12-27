@@ -73,9 +73,14 @@ public sealed partial class AppFixture : IAsyncLifetime
         }
     }
 
-    public async Task<SamplePage> OpenAsync(string path, string mode, bool touch = false, bool clock = false)
+    public async Task<SamplePage> OpenAsync(string path, string mode, bool touch = false, bool clock = false, int delay = 0)
     {
         var page = await OpenBlankAsync(touch).ConfigureAwait(false);
+        if (delay > 0)
+        {
+            await SlowConnection.AddAsync(page.Page.Context, delay).ConfigureAwait(false);
+        }
+
         if (clock)
         {
             await page.Page.Clock.InstallAsync(new() { TimeDate = DateTime.Today.AddHours(12).ToUniversalTime() }).ConfigureAwait(false);
