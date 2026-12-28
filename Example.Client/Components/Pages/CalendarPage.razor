@@ -49,10 +49,19 @@
             <option value="0">範囲外の件数を非表示</option>
             <option value="1">範囲外の件数を表示</option>
         </select>
-        <MudToggleGroup T="CalendarViewKind" Value="view" ValueChanged="ShowView" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(6, minmax(max-content, 1fr))">
+        <select class="app-select" aria-label="過去の予定" value="@(dimPast ? "1" : "0")" @onchange="OnDimPastChanged">
+            <option value="0">過去の予定を通常表示</option>
+            <option value="1">過去の予定を薄く表示</option>
+        </select>
+        <select class="app-select" aria-label="六曜" value="@(rokuyo ? "1" : "0")" @onchange="OnRokuyoChanged">
+            <option value="0">六曜を非表示</option>
+            <option value="1">六曜を表示</option>
+        </select>
+        <MudToggleGroup T="CalendarViewKind" Value="view" ValueChanged="ShowView" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(7, minmax(max-content, 1fr))">
             <MudToggleItem Value="CalendarViewKind.Day" Text="日" />
             <MudToggleItem Value="CalendarViewKind.Week" Text="週" />
             <MudToggleItem Value="CalendarViewKind.Days" Text="4日" />
+            <MudToggleItem Value="CalendarViewKind.Weeks" Text="2週" />
             <MudToggleItem Value="CalendarViewKind.Month" Text="月" />
             <MudToggleItem Value="CalendarViewKind.Year" Text="年" />
             <MudToggleItem Value="CalendarViewKind.Schedule" Text="スケジュール" />
@@ -90,7 +99,9 @@
         <MusselCalendarView View="view"
                             Date="date"
                             FirstDayOfWeek="firstDayOfWeek"
+                            WeekCount="WeekCount"
                             HiddenDays="HiddenDays"
+                            DimPast="dimPast"
                             ShowWeekNumbers="weekNumbers"
                             OverlapMode="overlapMode"
                             ReadOnly="readOnly"

@@ -85,7 +85,13 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private DateOnly today;
 
+    private DateTime drawnAt;
+
+    private DateTime nextEnd = DateTime.MaxValue;
+
     private DateOnly? yearFocus;
+
+    private DayOfWeek weekStart;
 
     private DateOnly month;
 
@@ -110,7 +116,10 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     public int DayCount { get; set; } = 4;
 
     [Parameter]
-    public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
+    public int WeekCount { get; set; } = 2;
+
+    [Parameter]
+    public DayOfWeek? FirstDayOfWeek { get; set; }
 
     [Parameter]
     public IReadOnlyCollection<DayOfWeek> HiddenDays { get; set; } = [];
@@ -156,6 +165,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     [Parameter]
     public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public bool DimPast { get; set; }
 
     [Parameter]
     public string AllDayText { get; set; } = "All day";
@@ -267,6 +279,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private int? GridScrollHour => View is CalendarViewKind.Day or CalendarViewKind.Week or CalendarViewKind.Days ? ScrollHour : null;
 
+    private bool IsWeekGrid => View is CalendarViewKind.Month or CalendarViewKind.Weeks;
+
     private bool IsDual => SecondaryOffset.HasValue;
 
     private bool HasResources => Resources.Count > 0;
@@ -311,7 +325,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             FormatCulture = CalendarCulture.Gregorian(culture);
         }
 
-        range = CalendarRange.Of(View, Date, FirstDayOfWeek, DayCount, HiddenDays);
+        weekStart = FirstDayOfWeek ?? culture.DateTimeFormat.FirstDayOfWeek;
+        range = CalendarRange.Of(View, Date, weekStart, View == CalendarViewKind.Weeks ? WeekCount : DayCount, HiddenDays);
         if ((View != CalendarViewKind.Schedule) || (range.Start != scheduleStart))
         {
             scheduleStart = range.Start;
@@ -336,7 +351,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         dayCounts = [];
         switch (View)
         {
-            case CalendarViewKind.Month:
+            case CalendarViewKind.Month or CalendarViewKind.Weeks:
                 month = CalendarRange.MonthOf(Date);
                 BuildMonth();
                 break;
@@ -473,7 +488,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         }
 
         fittedLanes = lanes;
-        if (View == CalendarViewKind.Month)
+        if (IsWeekGrid)
         {
             BuildMonth();
             StateHasChanged();
@@ -609,8 +624,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private void OnTick(object? state) =>
         _ = InvokeAsync(() =>
         {
-            var day = DateOnly.FromDateTime(Now);
-            if (day == today)
+            var now = Now;
+            var day = DateOnly.FromDateTime(now);
+            if ((day == today) && (now < nextEnd))
             {
                 MinutePassed?.Invoke();
                 return;
@@ -619,6 +635,28 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             today = day;
             StateHasChanged();
         });
+
+    private void Building()
+    {
+        exporter.Building();
+        nextEnd = DateTime.MaxValue;
+        if (!DimPast || (View == CalendarViewKind.Year))
+        {
+            return;
+        }
+
+        drawnAt = Now;
+        foreach (var item in shownItems)
+        {
+            var end = CalendarLayout.EndTime(item);
+            if ((end > drawnAt) && (end < nextEnd))
+            {
+                nextEnd = end;
+            }
+        }
+    }
+
+    private string PastClass(string css, CalendarItem item) => DimPast && (CalendarLayout.EndTime(item) <= drawnAt) ? css + " mc-past" : css;
 
     private async Task ShiftAsync(CalendarItem item, Int128 offset, IReadOnlyList<string> resourceIds)
     {
@@ -658,7 +696,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private int StepDays(DateOnly first, int direction)
     {
         var step = direction < 0 ? -1 : 1;
-        var hidden = View is CalendarViewKind.Week or CalendarViewKind.Days or CalendarViewKind.Month ? CalendarRange.HiddenMask(HiddenDays) : 0;
+        var hidden = View is CalendarViewKind.Week or CalendarViewKind.Days or CalendarViewKind.Month or CalendarViewKind.Weeks ? CalendarRange.HiddenMask(HiddenDays) : 0;
         var number = first.DayNumber + step;
         while ((number > 0) && (number < DateOnly.MaxValue.DayNumber) && CalendarRange.IsHidden(hidden, DateOnly.FromDayNumber(number).DayOfWeek))
         {
@@ -750,7 +788,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private static bool TryParseDate(string value, out DateOnly day) =>
         DateOnly.TryParseExact(value, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out day);
 
-    private static int WeekCount(int offset, int days) => (offset + days + 6) / 7;
+    private static int WeeksOf(int offset, int days) => (offset + days + 6) / 7;
 
     private static string IsoDate(DateOnly day) => day.ToString("O", CultureInfo.InvariantCulture);
 
@@ -825,9 +863,9 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string MonthName(DateOnly day) => FormatCulture.DateTimeFormat.GetMonthName(day.Month);
 
-    private string ShortestDayName(int index) => FormatCulture.DateTimeFormat.GetShortestDayName((DayOfWeek)(((int)FirstDayOfWeek + index) % 7));
+    private string ShortestDayName(int index) => FormatCulture.DateTimeFormat.GetShortestDayName((DayOfWeek)(((int)weekStart + index) % 7));
 
-    private string DayName(int index) => FormatCulture.DateTimeFormat.GetDayName((DayOfWeek)(((int)FirstDayOfWeek + index) % 7));
+    private string DayName(int index) => FormatCulture.DateTimeFormat.GetDayName((DayOfWeek)(((int)weekStart + index) % 7));
 
     private string? CurrentText(DateOnly day) => day == today ? "date" : null;
 
@@ -850,7 +888,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string MoreText(int count) => String.Format(FormatCulture, MoreFormat, count);
 
-    private string MonthDateText(DateOnly day) => day.Day == 1 ? day.ToString(MonthDayFormat ?? (CalendarCulture.IsDayFirst(FormatCulture) ? "d/M" : "M/d"), FormatCulture) : day.Day.ToString(FormatCulture);
+    private bool IsOutside(DateOnly day) => (View == CalendarViewKind.Month) && (day.Month != month.Month);
+
+    private bool NamesMonth(DateOnly day) => (day.Day == 1) || ((View == CalendarViewKind.Weeks) && (day == weeks[0].Days[0]));
+
+    private string MonthDateText(DateOnly day) => NamesMonth(day) ? day.ToString(MonthDayFormat ?? (CalendarCulture.IsDayFirst(FormatCulture) ? "d/M" : "M/d"), FormatCulture) : day.Day.ToString(FormatCulture);
 
     private string ItemLabel(CalendarItem item)
     {
@@ -887,7 +929,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string MonthCellClass(DateOnly day, CalendarDayMark? mark)
     {
-        var css = day.Month != month.Month ? "mc-cell mc-month-cell mc-outside" : OffClass("mc-cell mc-month-cell", mark);
+        var css = IsOutside(day) ? "mc-cell mc-month-cell mc-outside" : OffClass("mc-cell mc-month-cell", mark);
+        css = String.IsNullOrEmpty(mark?.Note) ? css : css + " mc-noted";
         return day == today ? css + " mc-today" : css;
     }
 
@@ -924,17 +967,18 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string? DateStyle(DateOnly day, CalendarDayMark? mark) => day == today ? null : CalendarColor.DateStyle(mark);
 
-    private string? MonthDateStyle(DateOnly day, CalendarDayMark? mark) => day.Month != month.Month ? null : DateStyle(day, mark);
+    private string? MonthDateStyle(DateOnly day, CalendarDayMark? mark) => IsOutside(day) ? null : DateStyle(day, mark);
 
     private static bool IsChip(BarSegment bar) => !bar.Item.AllDay && (CalendarLayout.DayCount(bar.Item) == 1);
 
-    private static string BarClass(BarSegment bar)
+    private string BarClass(BarSegment bar)
     {
         var css = bar.IsStart ? "mc-bar" : "mc-bar mc-continues-left";
-        return bar.IsEnd ? css : css + " mc-continues-right";
+        css = bar.IsEnd ? css : css + " mc-continues-right";
+        return PastClass(css, bar.Item);
     }
 
-    private static string MonthBarClass(BarSegment bar) => IsChip(bar) ? "mc-bar mc-chip" : BarClass(bar);
+    private string MonthBarClass(BarSegment bar) => IsChip(bar) ? PastClass("mc-bar mc-chip", bar.Item) : BarClass(bar);
 
     private static string BarStyle(BarSegment bar, int columnOffset, int laneOffset) =>
         String.Create(CultureInfo.InvariantCulture, $"grid-column: {bar.Column + columnOffset} / span {bar.Span}; grid-row: {bar.Lane + laneOffset}; {ColorStyle(bar.Item, bar.Resource)}");
@@ -951,7 +995,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     {
         var css = IsShort(segment) ? "mc-event mc-short" : "mc-event";
         css = segment.IsStart ? css : css + " mc-continues-up";
-        return segment.IsEnd ? css : css + " mc-continues-down";
+        css = segment.IsEnd ? css : css + " mc-continues-down";
+        return PastClass(css, segment.Item);
     }
 
     private bool IsShort(TimedSegment segment) => (segment.EndMinute - segment.StartMinute) * PixelsPerHour / 60.0 < ShortHeight;

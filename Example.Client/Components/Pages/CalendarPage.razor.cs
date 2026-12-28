@@ -11,6 +11,8 @@ public sealed partial class CalendarPage
 
     private const int DayCount = 4;
 
+    private const int WeekCount = 2;
+
     private static readonly CalendarDayMark Holiday = new() { Label = "祝日", Off = true, Color = "#d93025" };
 
     private static readonly CalendarDayMark DayOff = new() { Off = true };
@@ -51,6 +53,10 @@ public sealed partial class CalendarPage
 
     private bool scrollMarks;
 
+    private bool dimPast;
+
+    private bool rokuyo;
+
     private CalendarRange? scheduleRange;
 
     private CalendarSelectEventArgs? draft;
@@ -65,8 +71,10 @@ public sealed partial class CalendarPage
 
     private IReadOnlyCollection<DayOfWeek> HiddenDays => weekendHidden ? Weekend : [];
 
+    private int Count => view == CalendarViewKind.Weeks ? WeekCount : DayCount;
+
     private CalendarRange Range =>
-        (view == CalendarViewKind.Schedule) && (scheduleRange is { } extended) ? extended : CalendarRange.Of(view, date, firstDayOfWeek, DayCount, HiddenDays);
+        (view == CalendarViewKind.Schedule) && (scheduleRange is { } extended) ? extended : CalendarRange.Of(view, date, firstDayOfWeek, Count, HiddenDays);
 
     private List<CalendarItem> VisibleItems => [.. items.Where(x => x.ResourceIds.Any(id => CalendarOf(id)?.Visible == true))];
 
@@ -148,6 +156,22 @@ public sealed partial class CalendarPage
 
     private CalendarDayMark? MarkOf(DateOnly day)
     {
+        var mark = DayTypeOf(day);
+        return rokuyo ? Noted(mark, day) : mark;
+    }
+
+    private static CalendarDayMark Noted(CalendarDayMark? mark, DateOnly day) => new()
+    {
+        Label = mark?.Label,
+        Note = Rokuyo.Of(day),
+        Off = mark?.Off ?? false,
+        Color = mark?.Color,
+        WorkStart = mark?.WorkStart,
+        WorkEnd = mark?.WorkEnd
+    };
+
+    private CalendarDayMark? DayTypeOf(DateOnly day)
+    {
         if (HolidayCalendar.Visible && holidays.Contains(day))
         {
             return Holiday;
@@ -178,7 +202,7 @@ public sealed partial class CalendarPage
 
     private void GoToday() => GoTo(DateOnly.FromDateTime(DateTime.Today));
 
-    private void Move(int direction) => GoTo(CalendarRange.Move(view, date, direction, DayCount, HiddenDays));
+    private void Move(int direction) => GoTo(CalendarRange.Move(view, date, direction, Count, HiddenDays));
 
     private void OnFirstDayChanged(ChangeEventArgs e) =>
         firstDayOfWeek = (DayOfWeek)Int32.Parse((string)e.Value!, CultureInfo.InvariantCulture);
@@ -201,6 +225,10 @@ public sealed partial class CalendarPage
     private void OnDayHoursChanged(ChangeEventArgs e) => dayHours = (string?)e.Value == "1";
 
     private void OnScrollMarksChanged(ChangeEventArgs e) => scrollMarks = (string?)e.Value == "1";
+
+    private void OnDimPastChanged(ChangeEventArgs e) => dimPast = (string?)e.Value == "1";
+
+    private void OnRokuyoChanged(ChangeEventArgs e) => rokuyo = (string?)e.Value == "1";
 
     private void OnScheduleExtended(CalendarRange range) => scheduleRange = range;
 

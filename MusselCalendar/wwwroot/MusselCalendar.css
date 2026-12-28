@@ -106,6 +106,20 @@
     color: var(--mussel-calendar-today-text);
 }
 
+.mussel-calendar .mc-note {
+    overflow: hidden;
+    color: var(--mussel-calendar-muted);
+    font-size: 10px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.mussel-calendar .mc-day-head .mc-note {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 0 4px;
+}
+
 .mussel-calendar .mc-resource-head {
     overflow: hidden;
     padding: 0 4px 4px;
@@ -144,14 +158,30 @@
     background-color: var(--mussel-calendar-off);
 }
 
+.mussel-calendar .mc-bar,
+.mussel-calendar .mc-event,
+.mussel-calendar .mc-schedule-item {
+    --mc-shown: var(--mc-color, var(--mussel-calendar-event));
+    --mc-shown-text: var(--mussel-calendar-text);
+    --mc-fill-text: var(--mussel-calendar-event-text);
+}
+
+.mussel-calendar .mc-bar.mc-past,
+.mussel-calendar .mc-event.mc-past,
+.mussel-calendar .mc-schedule-item.mc-past {
+    --mc-shown: color-mix(in srgb, var(--mc-color, var(--mussel-calendar-event)) 50%, var(--mussel-calendar-background));
+    --mc-shown-text: var(--mussel-calendar-muted);
+    --mc-fill-text: initial;
+}
+
 .mussel-calendar .mc-bar {
     z-index: 1;
     overflow: hidden;
     margin: 0 4px 0 2px;
     padding: 0 6px;
     border-radius: 4px;
-    background-color: var(--mc-color, var(--mussel-calendar-event));
-    color: var(--mussel-calendar-event-text, #ffffff);
+    background-color: var(--mc-shown);
+    color: var(--mc-fill-text, #ffffff);
     line-height: var(--mussel-calendar-lane-height);
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -196,7 +226,7 @@
 
 .mussel-calendar .mc-bar.mc-chip {
     background: none;
-    color: var(--mussel-calendar-text);
+    color: var(--mc-shown-text);
 }
 
 .mussel-calendar .mc-bar.mc-chip:hover {
@@ -209,7 +239,7 @@
     height: 8px;
     margin-right: 4px;
     border-radius: 4px;
-    background-color: var(--mc-color, var(--mussel-calendar-event));
+    background-color: var(--mc-shown);
     vertical-align: middle;
 }
 
@@ -304,8 +334,8 @@
     padding: 2px 6px;
     border: 1px solid var(--mussel-calendar-background);
     border-radius: 4px;
-    background-color: var(--mc-color, var(--mussel-calendar-event));
-    color: var(--mussel-calendar-event-text, #ffffff);
+    background-color: var(--mc-shown);
+    color: var(--mc-fill-text, #ffffff);
     line-height: 1.3;
     cursor: pointer;
 }
@@ -345,7 +375,7 @@
 @supports (color: oklch(from red clamp(0.38, (0.75 - l) * infinity, 1) 0 0 / 1)) {
     .mussel-calendar .mc-bar,
     .mussel-calendar .mc-event {
-        color: var(--mussel-calendar-event-text, oklch(from var(--mc-color, var(--mussel-calendar-event)) clamp(0.38, (0.75 - l) * infinity, 1) 0 0 / 1));
+        color: var(--mc-fill-text, oklch(from var(--mc-shown) clamp(0.38, (0.75 - l) * infinity, 1) 0 0 / 1));
     }
 }
 
@@ -390,11 +420,11 @@
 }
 
 .mussel-calendar [data-response] {
-    --mc-edge: var(--mc-color, var(--mussel-calendar-event));
+    --mc-edge: var(--mc-shown);
 }
 
 .mussel-calendar [data-response='declined'] {
-    --mc-edge: color-mix(in srgb, var(--mc-color, var(--mussel-calendar-event)) 50%, var(--mussel-calendar-background));
+    --mc-edge: color-mix(in srgb, var(--mc-shown) 50%, var(--mussel-calendar-background));
     text-decoration: line-through;
 }
 
@@ -402,13 +432,13 @@
 .mussel-calendar .mc-bar[data-response]:not(.mc-chip) {
     background-color: var(--mussel-calendar-background);
     box-shadow: inset 0 var(--mc-edge-top, 1px) var(--mc-edge), inset 0 var(--mc-edge-bottom, -1px) var(--mc-edge), inset var(--mc-edge-left, 1px) 0 var(--mc-edge), inset var(--mc-edge-right, -1px) 0 var(--mc-edge);
-    color: color-mix(in oklab, var(--mc-edge) 35%, var(--mussel-calendar-text));
+    color: color-mix(in oklab, var(--mc-edge) 35%, var(--mc-shown-text));
 }
 
 @supports (color: oklch(from red l calc(c / 0.35) h)) {
     .mussel-calendar .mc-event[data-response],
     .mussel-calendar .mc-bar[data-response]:not(.mc-chip) {
-        color: oklch(from color-mix(in oklab, var(--mc-edge) 35%, var(--mussel-calendar-text)) l calc(c / 0.35) h);
+        color: oklch(from color-mix(in oklab, var(--mc-edge) 35%, var(--mc-shown-text)) l calc(c / 0.35) h);
     }
 }
 
@@ -416,7 +446,7 @@
 .mussel-calendar .mc-bar[data-response='tentative']:not(.mc-chip) {
     background-color: color-mix(in srgb, var(--mc-edge) 20%, var(--mussel-calendar-background));
     background-image: repeating-linear-gradient(-45deg in srgb, color-mix(in srgb, var(--mc-edge) 35%, transparent) 0 2px, transparent 2px 7px);
-    color: var(--mussel-calendar-text);
+    color: var(--mc-shown-text);
 }
 
 .mussel-calendar .mc-event[data-response='declined'],
@@ -580,9 +610,9 @@
 
 .mussel-calendar .mc-month-cell {
     grid-row: 1 / -1;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
     padding-top: 2px;
     border-left: 1px solid var(--mussel-calendar-line);
 }
@@ -591,10 +621,26 @@
     border-left: 0;
 }
 
+.mussel-calendar .mc-month-cell.mc-noted {
+    container-type: inline-size;
+}
+
 .mussel-calendar .mc-month-cell .mc-date {
+    grid-column: 2;
     min-width: 24px;
     height: 24px;
     font-size: 12px;
+}
+
+.mussel-calendar .mc-month-cell .mc-note {
+    padding: 0 2px;
+    line-height: 24px;
+}
+
+@container (width < 64px) {
+    .mussel-calendar .mc-noted .mc-note {
+        display: none;
+    }
 }
 
 .mussel-calendar .mc-month-cell.mc-off {
@@ -659,6 +705,12 @@
     text-transform: uppercase;
 }
 
+.mussel-calendar .mc-schedule-day-text .mc-note {
+    display: block;
+    line-height: 1.3;
+    text-transform: none;
+}
+
 .mussel-calendar .mc-schedule-day.mc-today .mc-schedule-day-text {
     color: var(--mussel-calendar-today);
 }
@@ -677,6 +729,7 @@
     min-height: 32px;
     padding: 0 12px;
     border-radius: 4px;
+    color: var(--mc-shown-text);
     cursor: pointer;
 }
 

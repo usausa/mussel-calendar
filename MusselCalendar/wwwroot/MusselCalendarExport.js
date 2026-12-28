@@ -821,7 +821,7 @@ function walkHtml(element, state, decorations) {
     const rect = outputRect(element.getBoundingClientRect(), state);
     const contents = style.display === 'contents';
     const clip = !contents && ((style.overflowX !== 'visible') || (style.overflowY !== 'visible')) ? insetBox(rect, style, false) : null;
-    if ((turn === null) && (clip !== null) && (intersection(clip, state.view) === null)) {
+    if ((turn === null) && (clip !== null) && (intersection(rect, state.view) === null)) {
         return;
     }
 
@@ -838,6 +838,7 @@ function walkHtml(element, state, decorations) {
     }
 
     const own = decorationsOf(style, inheritsDecorations(style) ? decorations : [], state);
+    const contentIndex = open(state);
     if (clip !== null) {
         state.view = intersection(state.view, clip) ?? { left: 0, top: 0, right: 0, bottom: 0 };
     }
@@ -853,7 +854,8 @@ function walkHtml(element, state, decorations) {
     }
 
     state.view = outer;
-    close(state, index, opacity < 1 ? ` opacity="${alpha(opacity)}"` : '', clip === null ? null : { rect: clip });
+    close(state, contentIndex, '', clip === null ? null : { rect: clip });
+    close(state, index, opacity < 1 ? ` opacity="${alpha(opacity)}"` : '', null);
     if (turn !== null) {
         closeTurn(state, turnIndex, turn);
     }

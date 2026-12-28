@@ -1,9 +1,9 @@
 @{
-    exporter.Building();
+    Building();
 }
 
 <div @ref="element" @attributes="AdditionalAttributes" class="@RootClass" data-slot="@SlotMinutes" data-start-hour="@hours.Start" data-end-hour="@hours.End" data-scroll-hour="@GridScrollHour" data-hour-height="@HourHeight" data-default-minutes="@DefaultMinutes" data-fit-lanes="@FitText" data-read-only="@ViewReadOnlyText" data-drop="@DropText" style="@RootStyle">
-    @if (View == CalendarViewKind.Month)
+    @if (IsWeekGrid)
     {
         <div class="@(ShowWeekNumbers ? "mc-month mc-week-numbers" : "mc-month")" style="--mc-days: @weeks[0].Days.Count">
             <div class="mc-month-head">
@@ -21,7 +21,7 @@
                 {
                     @if (ShowWeekNumbers)
                     {
-                        <div class="mc-week-number">@CalendarWeekNumber.Of(week.Days[0], FirstDayOfWeek)</div>
+                        <div class="mc-week-number">@CalendarWeekNumber.Of(week.Days[0], weekStart)</div>
                     }
                     <div class="mc-week" @key="week.Days[0]" style="--mc-lanes: @Lanes">
                         @for (var i = 0; i < week.Days.Count; i++)
@@ -30,6 +30,10 @@
                             var mark = DayMark?.Invoke(day);
                             <div class="@MonthCellClass(day, mark)" data-date="@IsoDate(day)" style="grid-column: @(i + 1)">
                                 <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@MonthDateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@MonthDateText(day)</button>
+                                @if (mark?.Note is { Length: > 0 } note)
+                                {
+                                    <span class="mc-note" title="@note">@note</span>
+                                }
                             </div>
                         }
                         @foreach (var bar in week.Bars)
@@ -69,12 +73,17 @@
                 var mark = DayMark?.Invoke(day);
                 <div class="@ScheduleDayClass(day)" @key="day">
                     <div class="mc-schedule-date">
-                        <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@DateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@day.Day</button><span class="mc-schedule-day-text">@ScheduleDayText(day)</span>
+                        <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@DateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@day.Day</button><span class="mc-schedule-day-text">@ScheduleDayText(day)
+                            @if (mark?.Note is { Length: > 0 } note)
+                            {
+                                <span class="mc-note" title="@note">@note</span>
+                            }
+                        </span>
                     </div><div class="mc-schedule-items">
                         @foreach (var item in group.Items)
                         {
                             var time = ScheduleTimeText(item, day);
-                            <div class="mc-schedule-item" @key="KeyOf(item)" data-id="@item.Id" data-response="@ResponseName(item)" tabindex="0" role="button" aria-label="@ItemLabel(item)" style="@ColorStyle(item)">
+                            <div class="@PastClass("mc-schedule-item", item)" @key="KeyOf(item)" data-id="@item.Id" data-response="@ResponseName(item)" tabindex="0" role="button" aria-label="@ItemLabel(item)" style="@ColorStyle(item)">
                                 <span class="@DotClass"></span><span class="mc-schedule-time" title="@time">@time</span><span class="mc-schedule-title" title="@item.Title">@item.Title</span>
                             </div>
                         }
@@ -89,7 +98,7 @@
             @for (var i = 0; i < 12; i++)
             {
                 var first = range.Start.AddMonths(i);
-                var offset = CalendarRange.DaysIntoWeek(first, FirstDayOfWeek);
+                var offset = CalendarRange.DaysIntoWeek(first, weekStart);
                 var days = DateTime.DaysInMonth(first.Year, first.Month);
                 var titleId = $"{idPrefix}-{i}";
                 <div class="mc-year-month">
@@ -110,7 +119,7 @@
                                 }
                             </tr>
                         </thead><tbody>
-                            @for (var week = 0; week < WeekCount(offset, days); week++)
+                            @for (var week = 0; week < WeeksOf(offset, days); week++)
                             {
                                 <tr>
                                     @for (var d = 0; d < 7; d++)
@@ -157,6 +166,10 @@
                     <div class="@DayHeadClass(day)" style="@DayHeadStyle(i)">
                         <span class="mc-weekday">@WeekdayText(day)</span>
                         <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@DateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@day.Day</button>
+                        @if (mark?.Note is { Length: > 0 } note)
+                        {
+                            <span class="mc-note" title="@note">@note</span>
+                        }
                     </div>
                 }
                 @for (var i = 0; i < columns.Count; i++)

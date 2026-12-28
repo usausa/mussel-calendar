@@ -20,6 +20,17 @@ public sealed class CalendarLayoutTests
     }
 
     [Fact]
+    public void AnAllDayItemEndsAfterItsLastDayAndAReversedItemAtItsStart()
+    {
+        var start = Monday.ToDateTime(TimeOnly.MinValue);
+
+        Assert.Equal(start.AddHours(10), CalendarLayout.EndTime(Timed("timed", Monday, 9, 10)));
+        Assert.Equal(start.AddHours(10), CalendarLayout.EndTime(Timed("reversed", Monday, 10, 9)));
+        Assert.Equal(start.AddDays(2), CalendarLayout.EndTime(new CalendarItem { Id = "all", Title = "all", Start = start.AddHours(9), End = start.AddDays(2).AddHours(1), AllDay = true }));
+        Assert.Equal(start.AddDays(1), CalendarLayout.EndTime(new CalendarItem { Id = "zero", Title = "zero", Start = start, End = start, AllDay = true }));
+    }
+
+    [Fact]
     public void ZeroLengthAndReversedItemsStayOnTheirStartDay()
     {
         var start = Monday.ToDateTime(TimeOnly.MinValue);

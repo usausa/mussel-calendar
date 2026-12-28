@@ -16,6 +16,7 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
         ("日", ".mc-timegrid", 1, ["終日"]),
         ("週", ".mc-timegrid", 7, ["終日", "朝会", "定例会議"]),
         ("4日", ".mc-timegrid", 4, ["終日"]),
+        ("2週", ".mc-month", 0, ["日", "土", "朝会"]),
         ("月", ".mc-month", 0, ["日", "土", "朝会"]),
         ("年", ".mc-year", 0, ["1月", "12月"]),
         ("スケジュール", ".mc-schedule", 0, ["予定 1"])
@@ -180,6 +181,75 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
     }
 
     [Fact]
+    public async Task AFadedPastItemIsWrittenAsItIsShown()
+    {
+        var sample = await OpenAsync(string.Empty, "server");
+        await sample.ShowAsync("週");
+        var meeting = sample.Calendar.Locator(".mc-event", new() { HasText = "定例会議" }).First;
+        await Expect(meeting).ToHaveCSSAsync("background-color", "rgb(50, 116, 217)");
+        var before = FadedPattern().Count(await SvgAsync(sample));
+
+        await meeting.EvaluateAsync("element => element.classList.add('mc-past')");
+
+        Assert.Equal(before + 1, FadedPattern().Count(await SvgAsync(sample)));
+    }
+
+    [Theory]
+    [InlineData("月")]
+    [InlineData("2週")]
+    public async Task TheLinesUnderTheWeeksAreWrittenWholeAndFadeWithTheirWeek(string view)
+    {
+        var sample = await OpenAsync(string.Empty, "server");
+        await sample.ShowAsync(view);
+        await Expect(sample.Calendar.Locator(".mc-week").First).ToBeVisibleAsync();
+        await sample.Calendar.Locator(".mc-week").First.EvaluateAsync("element => { element.style.opacity = '0.5'; }");
+        await sample.Calendar.Locator(".mc-week").Last.EvaluateAsync("element => { element.style.boxSizing = 'border-box'; element.style.height = '1px'; }");
+
+        var lines = await sample.Page.EvaluateAsync<string[]>(
+            """
+            async () => {
+                const module = await import('./_content/MusselCalendar/MusselCalendarExport.js');
+                const root = document.querySelector('.mussel-calendar');
+                await module.exportView(root, -1, 'svg', true, false, 1, 1, 0, 24);
+                const text = await module.takeExport(root, -1).text();
+                const svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+                const area = root.getBoundingClientRect();
+                const boxOf = (rect) => {
+                    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) => Number(rect.getAttribute(name)));
+                    return { left: x, top: y, right: x + width, bottom: y + height };
+                };
+                const holds = (outer, inner) => ['left', 'top'].every((side) => outer[side] <= inner[side] + 0.1) && ['right', 'bottom'].every((side) => outer[side] >= inner[side] - 0.1);
+                return [...root.querySelectorAll('.mc-week')].map((week) => {
+                    const box = week.getBoundingClientRect();
+                    const line = { left: box.left - area.left, top: box.bottom - area.top - 1, right: box.right - area.left, bottom: box.bottom - area.top };
+                    const rect = [...svg.querySelectorAll('g rect, svg > rect')].find((item) => holds(boxOf(item), line) && holds(line, boxOf(item)));
+                    if (!rect) {
+                        return 'missing';
+                    }
+
+                    let state = 'whole';
+                    for (let group = rect.parentElement; group !== svg; group = group.parentElement) {
+                        const clip = group.getAttribute('clip-path');
+                        if ((clip !== null) && !holds(boxOf(svg.querySelector(`[id="${clip.slice(5, -1)}"] > rect`)), line)) {
+                            return 'cut';
+                        }
+
+                        if (group.hasAttribute('opacity')) {
+                            state = `whole ${group.getAttribute('opacity')}`;
+                        }
+                    }
+
+                    return state;
+                });
+            }
+            """);
+
+        Assert.Equal(await sample.Calendar.Locator(".mc-week").CountAsync(), lines.Length);
+        Assert.Equal("whole 0.5", lines[0]);
+        Assert.All(lines[1..], static x => Assert.Equal("whole", x));
+    }
+
+    [Fact]
     public async Task TheDragPreviewAndTheDimmedItemAreLeftOut()
     {
         var sample = opened = await app.OpenAsync(string.Empty, "server");
@@ -331,6 +401,9 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
 
     [GeneratedRegex("^<svg[^>]* width=\"([0-9]+)\" height=\"([0-9]+)\"")]
     private static partial Regex SizePattern();
+
+    [GeneratedRegex("#9[89]b[9a]e[bc]", RegexOptions.IgnoreCase)]
+    private static partial Regex FadedPattern();
 
     [GeneratedRegex("mussel-[0-9a-z]+-")]
     private static partial Regex IdPattern();

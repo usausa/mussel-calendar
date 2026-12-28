@@ -24,6 +24,34 @@ public sealed class CalendarRangeTests
         Assert.Equal(days, range.Days);
     }
 
+    [Theory]
+    [InlineData(DayOfWeek.Sunday, 2, "2026-11-08", 14)]
+    [InlineData(DayOfWeek.Monday, 4, "2026-11-09", 28)]
+    [InlineData(DayOfWeek.Friday, 3, "2026-11-06", 21)]
+    [InlineData(DayOfWeek.Sunday, 0, "2026-11-08", 7)]
+    [InlineData(DayOfWeek.Sunday, -3, "2026-11-08", 7)]
+    public void WeeksStartWithTheWeekOfTheDate(DayOfWeek firstDayOfWeek, int count, string start, int days)
+    {
+        var day = new DateOnly(2026, 11, 12);
+        var range = CalendarRange.Of(CalendarViewKind.Weeks, day, firstDayOfWeek, count);
+
+        Assert.Equal(DateOnly.Parse(start, CultureInfo.InvariantCulture), range.Start);
+        Assert.Equal(days, range.Days);
+        Assert.Equal(range, CalendarRange.Of(CalendarViewKind.Weeks, day, firstDayOfWeek, count, [DayOfWeek.Saturday, DayOfWeek.Sunday]));
+        Assert.Equal(day.AddDays(days), CalendarRange.Move(CalendarViewKind.Weeks, day, 1, count));
+        Assert.Equal(day.AddDays(-days), CalendarRange.Move(CalendarViewKind.Weeks, day, -1, count, [DayOfWeek.Saturday, DayOfWeek.Sunday]));
+    }
+
+    [Fact]
+    public void ManyWeeksStayInTheCalendar()
+    {
+        var range = CalendarRange.Of(CalendarViewKind.Weeks, new DateOnly(2026, 11, 12), DayOfWeek.Sunday, Int32.MaxValue);
+
+        Assert.Equal((DateOnly.MinValue, 0), (range.Start, range.Days % 7));
+        Assert.True(DateOnly.MaxValue.DayNumber - range.End.DayNumber < 7);
+        Assert.Equal(DateOnly.FromDayNumber(DateOnly.MaxValue.DayNumber - range.Days), CalendarRange.Move(CalendarViewKind.Weeks, new DateOnly(2026, 11, 12), 1, Int32.MaxValue));
+    }
+
     [Fact]
     public void WeekOfTheFirstDayStopsAtTheFirstDay()
     {
@@ -127,6 +155,7 @@ public sealed class CalendarRangeTests
     [InlineData(CalendarViewKind.Day, "9999-12-30", "9999-12-31")]
     [InlineData(CalendarViewKind.Days, "9999-12-27", "9999-12-31")]
     [InlineData(CalendarViewKind.Week, "9999-12-19", "9999-12-26")]
+    [InlineData(CalendarViewKind.Weeks, "9999-11-28", "9999-12-26")]
     [InlineData(CalendarViewKind.Month, "9999-10-31", "9999-12-05")]
     [InlineData(CalendarViewKind.Schedule, "9999-12-01", "9999-12-31")]
     [InlineData(CalendarViewKind.Year, "9998-01-01", "9999-01-01")]
@@ -144,6 +173,7 @@ public sealed class CalendarRangeTests
     [InlineData(CalendarViewKind.Month)]
     [InlineData(CalendarViewKind.Schedule)]
     [InlineData(CalendarViewKind.Year)]
+    [InlineData(CalendarViewKind.Weeks)]
     public void MovesStayOnTheFirstAndLastPages(CalendarViewKind view)
     {
         var last = CalendarRange.Of(view, DateOnly.MaxValue, DayOfWeek.Sunday, 4);
@@ -161,6 +191,7 @@ public sealed class CalendarRangeTests
     [InlineData(CalendarViewKind.Day, "9999-12-31", -1, "9999-12-29")]
     [InlineData(CalendarViewKind.Days, "9999-12-30", 1, "9999-12-27")]
     [InlineData(CalendarViewKind.Week, "9999-12-31", -1, "9999-12-17")]
+    [InlineData(CalendarViewKind.Weeks, "9999-12-31", -1, "9999-11-05")]
     [InlineData(CalendarViewKind.Schedule, "9999-12-20", 1, "9999-12-01")]
     [InlineData(CalendarViewKind.Month, "9999-12-15", 1, "9999-11-15")]
     [InlineData(CalendarViewKind.Month, "9999-12-31", -1, "9999-10-31")]

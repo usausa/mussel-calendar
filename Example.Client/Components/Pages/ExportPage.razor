@@ -4,10 +4,11 @@
 
 <div class="export-page">
     <div class="app-toolbar">
-        <MudToggleGroup T="CalendarViewKind" @bind-Value="view" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(6, minmax(max-content, 1fr))">
+        <MudToggleGroup T="CalendarViewKind" @bind-Value="view" Size="Size.Small" Outlined="true" Style="grid-template-columns: repeat(7, minmax(max-content, 1fr))">
             <MudToggleItem Value="CalendarViewKind.Day" Text="日" />
             <MudToggleItem Value="CalendarViewKind.Week" Text="週" />
             <MudToggleItem Value="CalendarViewKind.Days" Text="4日" />
+            <MudToggleItem Value="CalendarViewKind.Weeks" Text="2週" />
             <MudToggleItem Value="CalendarViewKind.Month" Text="月" />
             <MudToggleItem Value="CalendarViewKind.Year" Text="年" />
             <MudToggleItem Value="CalendarViewKind.Schedule" Text="スケジュール" />

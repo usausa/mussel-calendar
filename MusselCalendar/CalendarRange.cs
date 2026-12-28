@@ -30,38 +30,40 @@ public readonly struct CalendarRange : IEquatable<CalendarRange>
 
     public static bool operator !=(CalendarRange left, CalendarRange right) => !left.Equals(right);
 
-    public static CalendarRange Of(CalendarViewKind view, DateOnly day, DayOfWeek firstDayOfWeek, int dayCount) =>
+    public static CalendarRange Of(CalendarViewKind view, DateOnly day, DayOfWeek firstDayOfWeek, int count) =>
         view switch
         {
             CalendarViewKind.Day => OfDays(day, 1),
-            CalendarViewKind.Days => OfDays(day, dayCount),
-            CalendarViewKind.Week => OfWeek(day, firstDayOfWeek),
+            CalendarViewKind.Days => OfDays(day, count),
+            CalendarViewKind.Week => OfWeeks(day, firstDayOfWeek, 1),
+            CalendarViewKind.Weeks => OfWeeks(day, firstDayOfWeek, count),
             CalendarViewKind.Schedule => OfDays(day, ScheduleDays),
             CalendarViewKind.Year => OfYear(day),
             _ => OfMonth(day, firstDayOfWeek)
         };
 
-    public static CalendarRange Of(CalendarViewKind view, DateOnly day, DayOfWeek firstDayOfWeek, int dayCount, IReadOnlyCollection<DayOfWeek> hiddenDays)
+    public static CalendarRange Of(CalendarViewKind view, DateOnly day, DayOfWeek firstDayOfWeek, int count, IReadOnlyCollection<DayOfWeek> hiddenDays)
     {
         var hidden = view == CalendarViewKind.Days ? HiddenMask(hiddenDays) : 0;
-        return hidden == 0 ? Of(view, day, firstDayOfWeek, dayCount) : OfShownDays(day, dayCount, hidden);
+        return hidden == 0 ? Of(view, day, firstDayOfWeek, count) : OfShownDays(day, count, hidden);
     }
 
-    public static DateOnly Move(CalendarViewKind view, DateOnly day, int direction, int dayCount) =>
+    public static DateOnly Move(CalendarViewKind view, DateOnly day, int direction, int count) =>
         view switch
         {
             CalendarViewKind.Day => MoveDays(day, direction, 1),
-            CalendarViewKind.Days => MoveDays(day, direction, Math.Clamp(dayCount, 1, DateOnly.MaxValue.DayNumber)),
+            CalendarViewKind.Days => MoveDays(day, direction, Math.Clamp(count, 1, DateOnly.MaxValue.DayNumber)),
             CalendarViewKind.Week => MoveDays(day, direction, 7),
+            CalendarViewKind.Weeks => MoveDays(day, direction, WeekDays(count)),
             CalendarViewKind.Schedule => MoveDays(day, direction, ScheduleDays),
             CalendarViewKind.Year => MoveYears(day, direction),
             _ => MoveMonths(day, direction)
         };
 
-    public static DateOnly Move(CalendarViewKind view, DateOnly day, int direction, int dayCount, IReadOnlyCollection<DayOfWeek> hiddenDays)
+    public static DateOnly Move(CalendarViewKind view, DateOnly day, int direction, int count, IReadOnlyCollection<DayOfWeek> hiddenDays)
     {
         var hidden = view == CalendarViewKind.Days ? HiddenMask(hiddenDays) : 0;
-        return hidden == 0 ? Move(view, day, direction, dayCount) : MoveShownDays(day, direction, dayCount, hidden);
+        return hidden == 0 ? Move(view, day, direction, count) : MoveShownDays(day, direction, count, hidden);
     }
 
     public static DateOnly StartOfWeek(DateOnly day, DayOfWeek firstDayOfWeek)
@@ -107,11 +109,14 @@ public readonly struct CalendarRange : IEquatable<CalendarRange>
         return new CalendarRange(start, start.AddDays(days));
     }
 
-    private static CalendarRange OfWeek(DateOnly day, DayOfWeek firstDayOfWeek)
+    private static CalendarRange OfWeeks(DateOnly day, DayOfWeek firstDayOfWeek, int count)
     {
-        var start = StartOfWeek(DateOnly.FromDayNumber(Math.Min(day.DayNumber, DateOnly.MaxValue.DayNumber - 7)), firstDayOfWeek);
-        return new CalendarRange(start, start.AddDays(7));
+        var days = WeekDays(count);
+        var start = StartOfWeek(DateOnly.FromDayNumber(Math.Min(day.DayNumber, DateOnly.MaxValue.DayNumber - days)), firstDayOfWeek);
+        return new CalendarRange(start, start.AddDays(days));
     }
+
+    private static int WeekDays(int count) => Math.Clamp(count, 1, DateOnly.MaxValue.DayNumber / 7) * 7;
 
     private static CalendarRange OfYear(DateOnly day)
     {

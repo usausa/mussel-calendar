@@ -60,6 +60,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
 
     [Theory]
     [InlineData("週", ".mc-column")]
+    [InlineData("2週", ".mc-week")]
     [InlineData("月", ".mc-week")]
     public async Task ColumnsAndWeeksKeepTheirElementsOnlyWhileTheirDaysStay(string view, string css)
     {
@@ -82,6 +83,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
 
     [Theory]
     [InlineData("週", ".mc-column")]
+    [InlineData("2週", ".mc-week")]
     [InlineData("月", ".mc-week")]
     [InlineData("年", ".mc-year-day")]
     [InlineData("スケジュール", ".mc-schedule-day")]
@@ -641,11 +643,14 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         Assert.True(scrolled[2] < scrolled[0]);
     }
 
-    [Fact]
-    public async Task AnItemMovedToTheNextDayInTheMonthStartsADayLater()
+    [Theory]
+    [InlineData("2週")]
+    [InlineData("月")]
+    public async Task AnItemMovedToTheNextDayInTheMonthOrTheWeeksStartsADayLater(string view)
     {
         var sample = await OpenAsync("server");
         var page = sample.Page;
+        await sample.ShowAsync(view);
         var lunch = sample.Item("ランチ").First;
         await Expect(lunch).ToBeVisibleAsync();
         var next = DateOnly.ParseExact(await lunch.GetAttributeAsync("data-first") ?? string.Empty, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -659,6 +664,124 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await page.Mouse.UpAsync();
 
         await Expect(lunch).ToHaveAttributeAsync("data-first", next);
+    }
+
+    [Fact]
+    public async Task TwoWeeksFillTheHeightAndThePageButtonsMoveByThem()
+    {
+        var sample = await OpenAsync("server");
+        await sample.ShowAsync("2週");
+        var cells = sample.Calendar.Locator(".mc-month-cell");
+        await Expect(cells).ToHaveCountAsync(14);
+        var first = DateOnly.ParseExact(await cells.First.GetAttributeAsync("data-date") ?? string.Empty, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var calendar = await sample.Calendar.BoundingBoxAsync() ?? throw new InvalidOperationException("The calendar is not shown.");
+        var last = await cells.Last.BoundingBoxAsync() ?? throw new InvalidOperationException("The last day is not shown.");
+        Assert.Equal(calendar.Y + calendar.Height, last.Y + last.Height, 1.5);
+        Assert.True(last.Height > calendar.Height * 0.4);
+
+        await sample.Page.GetByRole(AriaRole.Button, new() { Name = "次へ" }).ClickAsync();
+        await Expect(cells.First).ToHaveAttributeAsync("data-date", first.AddDays(14).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task NotesSitRightOfTheDatesWithoutMovingThemAndLeaveNarrowCells()
+    {
+        const string centers = "elements => elements.map((element) => { const box = element.getBoundingClientRect(); return box.left + (box.width / 2); })";
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("月");
+        var dates = sample.Calendar.Locator(".mc-month-cell .mc-date");
+        await Expect(dates.First).ToBeVisibleAsync();
+        var before = await dates.EvaluateAllAsync<double[]>(centers);
+
+        await page.GetByLabel("六曜").SelectOptionAsync("1");
+        var notes = sample.Calendar.Locator(".mc-month-cell .mc-note");
+        await Expect(notes).ToHaveCountAsync(before.Length);
+        Assert.Equal(before, await dates.EvaluateAllAsync<double[]>(centers));
+        Assert.True(await sample.Calendar.EvaluateAsync<bool>(
+            """
+            root => [...root.querySelectorAll('.mc-month-cell')].every((cell) => {
+                const [date, note, box] = [cell.querySelector('.mc-date'), cell.querySelector('.mc-note'), cell].map((element) => element.getBoundingClientRect());
+                return (Math.abs((date.left + date.right) - (box.left + box.right)) <= 2) && (note.left >= date.right) && (note.right <= box.right + 1) && (Math.abs((note.top + note.bottom) - (date.top + date.bottom)) <= 2);
+            })
+            """));
+
+        await page.SetViewportSizeAsync(400, 860);
+        await Expect(notes.First).ToBeHiddenAsync();
+        await Expect(dates.First).ToBeVisibleAsync();
+
+        await page.SetViewportSizeAsync(1280, 860);
+        await sample.ShowAsync("週");
+        Assert.True(await sample.Calendar.EvaluateAsync<bool>(
+            """
+            root => [...root.querySelectorAll('.mc-day-head')].every((head) => {
+                const [date, note] = ['.mc-date', '.mc-note'].map((css) => head.querySelector(css).getBoundingClientRect());
+                return (note.top >= date.bottom) && (note.width < head.getBoundingClientRect().width / 2) && (Math.abs((note.left + note.right) - (date.left + date.right)) <= 2);
+            })
+            """));
+        Assert.True(await sample.Calendar.EvaluateAsync<bool>(
+            """
+            root => {
+                const head = root.querySelector('.mc-day-head');
+                const note = head.querySelector('.mc-note');
+                note.textContent = 'long '.repeat(40);
+                return (note.scrollWidth > note.clientWidth) && (note.getBoundingClientRect().width <= head.getBoundingClientRect().width);
+            }
+            """));
+    }
+
+    [Theory]
+    [InlineData("週", ".mc-event")]
+    [InlineData("2週", ".mc-chip")]
+    public async Task PastItemsFadeOnlyWhenAskedAndStayReadable(string view, string css)
+    {
+        const string look =
+            """
+            (element, dark) => {
+                const pixel = (color) => {
+                    const context = document.createElement('canvas').getContext('2d');
+                    context.fillStyle = color;
+                    context.fillRect(0, 0, 1, 1);
+                    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+                };
+                const luminance = (color) => {
+                    const [r, g, b] = pixel(color).map((v) => ((v / 255) <= 0.04045 ? (v / 255) / 12.92 : Math.pow(((v / 255) + 0.055) / 1.055, 2.4)));
+                    return (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
+                };
+                const root = element.closest('.mussel-calendar');
+                const chip = element.classList.contains('mc-chip');
+                const fill = getComputedStyle(chip ? element.querySelector('.mc-dot') : element).backgroundColor;
+                const back = chip ? getComputedStyle(root).backgroundColor : fill;
+                const [light, low] = [luminance(getComputedStyle(element).color), luminance(back)].sort((a, b) => b - a);
+                return [...pixel(fill), (light + 0.05) / (low + 0.05)];
+            }
+            """;
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        await page.GetByRole(AriaRole.Button, new() { Name = "前へ" }).ClickAsync();
+        await sample.ShowAsync(view);
+        var deadline = sample.Calendar.Locator(css, new() { HasText = "締め切り" }).First;
+        await Expect(deadline).ToBeVisibleAsync();
+        await Expect(sample.Calendar.Locator(".mc-past")).ToHaveCountAsync(0);
+        var plain = await deadline.EvaluateAsync<double[]>(look);
+        Assert.Equal([50, 116, 217], plain[..3]);
+
+        await page.GetByLabel("過去の予定").SelectOptionAsync("1");
+        await Expect(deadline).ToHaveClassAsync(new Regex("mc-past"));
+        var faded = await deadline.EvaluateAsync<double[]>(look);
+        Assert.InRange(faded[0], 151, 154);
+        Assert.InRange(faded[2], 235, 237);
+        Assert.True(faded[3] >= 4.5, $"{faded[3]}");
+
+        await sample.Calendar.EvaluateAsync("element => element.style.setProperty('--mussel-calendar-event-text', '#ffffff')");
+        Assert.Equal(faded, await deadline.EvaluateAsync<double[]>(look));
+        await sample.Calendar.EvaluateAsync("element => element.style.removeProperty('--mussel-calendar-event-text')");
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "ダークモード" }).ClickAsync();
+        await page.WaitForFunctionAsync("() => document.querySelector('.mussel-dark') !== null");
+        faded = await deadline.EvaluateAsync<double[]>(look);
+        Assert.True((faded[2] < 217) && (faded[3] >= 4.5), $"{faded[2]} {faded[3]}");
     }
 
     [Fact]
@@ -1057,7 +1180,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
 
         await page.SetViewportSizeAsync(1280, 860);
         var wide = await items.EvaluateAllAsync<double[][]>(sizes);
-        Assert.Equal(6, wide.Length);
+        Assert.Equal(7, wide.Length);
         Assert.InRange(wide.Max(x => x[0]) - wide.Min(x => x[0]), 0, 1);
 
         foreach (var width in new[] { 412, 360 })

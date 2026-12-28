@@ -74,6 +74,18 @@ public sealed partial class StyleSheetTests
         Assert.Contains("linear-gradient(to bottom, transparent var(--mc-work-end), var(--mussel-calendar-off) var(--mc-work-end) var(--mc-work-start), transparent var(--mc-work-start));", rules[".mussel-calendar .mc-column.mc-work-night"], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PastItemsAreMixedWithTheBackgroundInsteadOfMadeTransparent()
+    {
+        var css = File.ReadAllText(Path.Combine(TestPaths.Root, "MusselCalendar", "wwwroot", "MusselCalendar.css"));
+        var past = Rule().Matches(css).Where(static x => x.Groups["selector"].Value.Contains(".mc-past", StringComparison.Ordinal)).ToList();
+
+        var body = Assert.Single(past).Groups["body"].Value;
+        Assert.Contains("--mc-shown: color-mix(in srgb, var(--mc-color, var(--mussel-calendar-event)) 50%, var(--mussel-calendar-background));", body, StringComparison.Ordinal);
+        Assert.Contains("--mc-fill-text: initial;", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("opacity", body, StringComparison.Ordinal);
+    }
+
     [GeneratedRegex(@"(?<selector>[^{}]+)\{(?<body>[^{}]*)\}")]
     private static partial Regex Rule();
 

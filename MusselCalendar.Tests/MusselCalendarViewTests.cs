@@ -40,6 +40,118 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public void WithoutAFirstDayTheWeekStartsAsInTheCulture()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ar-EG");
+        var cut = Render<MusselCalendarView>(static parameters => parameters.Add(static p => p.Date, Thursday));
+        Assert.Equal("2026-11-07", FirstColumn(cut));
+
+        cut.Render(static parameters => parameters.Add(static p => p.Culture, CultureInfo.GetCultureInfo("de-DE")));
+        Assert.Equal("2026-11-09", FirstColumn(cut));
+
+        cut.Render(static parameters => parameters.Add(static p => p.FirstDayOfWeek, DayOfWeek.Wednesday));
+        Assert.Equal("2026-11-11", FirstColumn(cut));
+
+        cut.Render(static parameters => parameters.Add(static p => p.FirstDayOfWeek, null).Add(static p => p.Culture, CultureInfo.GetCultureInfo("ja-JP")));
+        Assert.Equal("2026-11-08", FirstColumn(cut));
+
+        static string? FirstColumn(IRenderedComponent<MusselCalendarView> cut) => cut.Find(".mc-column").GetAttribute("data-date");
+    }
+
+    [Fact]
+    public void TheMonthAndTheYearStartTheWeekAsInTheCulture()
+    {
+        var cut = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.ShowWeekNumbers, true)
+            .Add(static p => p.Culture, CultureInfo.GetCultureInfo("de-DE")));
+
+        Assert.Equal("2026-10-26", cut.Find(".mc-month-cell").GetAttribute("data-date"));
+        Assert.Equal("44", cut.Find(".mc-week-number").TextContent);
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Year));
+        var november = cut.FindAll(".mc-year-grid")[10];
+        Assert.Equal(("M", "Montag"), (november.QuerySelector("th")?.TextContent, november.QuerySelector("th")?.GetAttribute("abbr")));
+        Assert.Equal(6, november.QuerySelectorAll("tbody tr:first-child .mc-year-blank").Length);
+    }
+
+    [Fact]
+    public void TheWeeksShowTheirRowsWithoutDaysOutsideAMonth()
+    {
+        var cut = Render<MusselCalendarView>(static parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Weeks)
+            .Add(static p => p.Date, new DateOnly(2026, 11, 19))
+            .Add(static p => p.DayMark, static day => Marks.GetValueOrDefault(day))
+            .Add(static p => p.TimeProvider, new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 20, 9, 0, 0, TimeSpan.Zero) })
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        Assert.Equal(2, cut.FindAll(".mc-month .mc-week").Count);
+        Assert.Contains("--mc-weeks: 2", cut.Find(".mc-weeks").GetAttribute("style"), StringComparison.Ordinal);
+        Assert.Equal("2026-11-15", cut.Find(".mc-month-cell").GetAttribute("data-date"));
+        Assert.Equal(["11/15", "16"], cut.FindAll(".mc-month-cell .mc-date").Take(2).Select(static x => x.TextContent));
+        Assert.Equal("2026-11-20", cut.Find(".mc-month-cell.mc-today").GetAttribute("data-date"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.WeekCount, 3).Add(static p => p.MonthDayFormat, "MMM d"));
+        Assert.Equal(3, cut.FindAll(".mc-week").Count);
+        Assert.Equal(["Nov 15", "Dec 1"], cut.FindAll(".mc-month-cell .mc-date").Select(static x => x.TextContent).Where(static x => x.Length > 2));
+        Assert.Empty(cut.FindAll(".mc-outside"));
+        Assert.Equal((true, "Outside", "color: #d93025"), MonthDay(cut, "2026-12-05"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.WeekCount, 0));
+        Assert.Single(cut.FindAll(".mc-week"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Month));
+        Assert.Equal(["Nov 1", "Dec 1"], cut.FindAll(".mc-month-cell .mc-date").Select(static x => x.TextContent).Where(static x => x.Length > 2));
+
+        cut.Render(static parameters => parameters.Add(static p => p.Date, new DateOnly(2026, 12, 19)));
+        Assert.Equal(["29", "30", "Dec 1"], cut.FindAll(".mc-month-cell .mc-date").Take(3).Select(static x => x.TextContent));
+    }
+
+    [Fact]
+    public async Task TheWeeksTakeTheSettingsOfTheMonth()
+    {
+        CalendarItem[] items = [Item("a", 9, 10), Item("b", 10, 11), Item("c", 11, 12), Item("d", 12, 13), Item("e", 13, 14)];
+        var changes = new List<CalendarItemChangeEventArgs>();
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Weeks)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.HiddenDays, [DayOfWeek.Friday, DayOfWeek.Sunday])
+            .Add(static p => p.ShowWeekNumbers, true)
+            .Add(static p => p.Items, items)
+            .Add(static p => p.ItemChanged, changes.Add)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        Assert.Equal(["Mon", "Tue", "Wed", "Thu", "Sat"], cut.FindAll(".mc-month-head .mc-weekday").Select(static x => x.TextContent));
+        Assert.Equal(["11/9", "10", "11", "12", "14"], cut.FindAll(".mc-month-cell .mc-date").Take(5).Select(static x => x.TextContent));
+        Assert.Equal(["46", "47"], cut.FindAll(".mc-week-number").Select(static x => x.TextContent));
+        Assert.Equal("+3", cut.Find(".mc-more").TextContent);
+
+        await cut.InvokeAsync(() => bridge.OnMonthLanes(6));
+        Assert.Equal(5, cut.FindAll(".mc-bar").Count);
+        Assert.Empty(cut.FindAll(".mc-more"));
+
+        await cut.InvokeAsync(() => bridge.OnStepAsync("a", 1));
+        Assert.Equal(Thursday.AddDays(2).ToDateTime(new TimeOnly(9, 0)), Assert.Single(changes).Start);
+    }
+
+    [Fact]
+    public async Task TheLanesAreFittedAgainWhenTheNumberOfWeeksChanges()
+    {
+        var instance = new LateModule();
+        var runtime = new LateRuntime { Module = { Returned = instance } };
+        Services.AddSingleton<IJSRuntime>(runtime);
+        var cut = Render<MusselCalendarView>(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Weeks).Add(static p => p.Date, Thursday));
+        await cut.InvokeAsync(() => runtime.Import.SetResult(runtime.Module));
+        await cut.WaitForAssertionAsync(() => Assert.Contains("ready", instance.Calls));
+
+        cut.Render(static parameters => parameters.Add(static p => p.WeekCount, 4));
+
+        await cut.WaitForAssertionAsync(() => Assert.Contains("fit", instance.Calls));
+    }
+
+    [Fact]
     public void TheWeekdayFormatWritesTheHeadsOfTheTimeGridButNotOfTheMonth()
     {
         var cut = Render<MusselCalendarView>(static parameters => parameters
@@ -978,6 +1090,137 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public void NotesAreWrittenBesideTheDatesButNotInTheYear()
+    {
+        var notes = new Dictionary<DateOnly, CalendarDayMark>
+        {
+            [new DateOnly(2026, 11, 10)] = new() { Label = "Closing day", Note = "Closing" },
+            [new DateOnly(2026, 11, 11)] = new() { Note = string.Empty },
+            [new DateOnly(2026, 12, 5)] = new() { Note = "Outside" }
+        };
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Month)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, [OnDay("a", new DateOnly(2026, 11, 11)), OnDay("b", new DateOnly(2026, 12, 5))])
+            .Add(static p => p.DayMark, notes.GetValueOrDefault)
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+
+        (string?, string?, string)[] expected = [("2026-11-10", "Closing", "Closing"), ("2026-12-05", "Outside", "Outside")];
+        Assert.Equal(expected, Notes(cut));
+        Assert.Equal(["2026-11-10", "2026-12-05"], cut.FindAll(".mc-noted").Select(static x => x.GetAttribute("data-date")));
+        Assert.Equal("Closing day", cut.Find(".mc-month-cell[data-date='2026-11-10'] .mc-date").GetAttribute("title"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Weeks).Add(static p => p.WeekCount, 4));
+        Assert.Equal(expected, Notes(cut));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Week));
+        var note = Assert.Single(cut.FindAll(".mc-note"));
+        Assert.Equal(("Closing", "Closing", "10"), (note.TextContent, note.GetAttribute("title"), note.ParentElement?.QuerySelector(".mc-date")?.TextContent));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Schedule).Add(static p => p.Date, new DateOnly(2026, 11, 11)));
+        Assert.Equal(2, cut.FindAll(".mc-schedule-day").Count);
+        note = Assert.Single(cut.FindAll(".mc-schedule-day-text .mc-note"));
+        Assert.Equal(("Outside", "Outside", "5"), (note.TextContent, note.GetAttribute("title"), note.Closest(".mc-schedule-date")?.QuerySelector(".mc-date")?.TextContent));
+
+        cut.Render(static parameters => parameters.Add(static p => p.View, CalendarViewKind.Year));
+        Assert.Empty(cut.FindAll(".mc-note"));
+        Assert.DoesNotContain("Outside", cut.Markup, StringComparison.Ordinal);
+
+        static IEnumerable<(string?, string?, string)> Notes(IRenderedComponent<MusselCalendarView> cut) =>
+            cut.FindAll(".mc-month-cell .mc-note").Select(static x => (x.ParentElement?.GetAttribute("data-date"), x.GetAttribute("title"), x.TextContent));
+    }
+
+    [Theory]
+    [InlineData(CalendarViewKind.Week, "all,ended,long")]
+    [InlineData(CalendarViewKind.Days, "all,ended,long")]
+    [InlineData(CalendarViewKind.Weeks, "all,ended,long")]
+    [InlineData(CalendarViewKind.Month, "all,ended,long")]
+    [InlineData(CalendarViewKind.Schedule, "all,ended,long")]
+    [InlineData(CalendarViewKind.Year, "")]
+    public void ItemsAreDimmedFromTheirEndOnlyWhenAsked(CalendarViewKind view, string expected)
+    {
+        var day = Thursday.ToDateTime(TimeOnly.MinValue);
+        CalendarItem[] items =
+        [
+            Item("ended", 9, 10),
+            Item("running", 9, 10.5),
+            Item("later", 11, 12),
+            Item("moment", 10.25, 10.25),
+            new() { Id = "long", Title = "long", Start = day.AddDays(-2), End = day.AddHours(8) },
+            new() { Id = "still", Title = "still", Start = day.AddDays(-2), End = day.AddHours(11) },
+            new() { Id = "all", Title = "all", Start = day.AddDays(-1), End = day.AddHours(5), AllDay = true },
+            new() { Id = "today", Title = "today", Start = day, End = day.AddDays(1), AllDay = true }
+        ];
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, view)
+            .Add(static p => p.Date, Thursday.AddDays(-3))
+            .Add(static p => p.MonthLanes, 20)
+            .Add(static p => p.Items, items)
+            .Add(static p => p.TimeProvider, new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.Zero) })
+            .Add(static p => p.Culture, CultureInfo.InvariantCulture));
+        Assert.Empty(cut.FindAll(".mc-past"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.DimPast, true));
+
+        Assert.Equal(expected, String.Join(',', cut.FindAll(".mc-past").Select(static x => x.GetAttribute("data-id")).Distinct().Order(StringComparer.Ordinal)));
+        Assert.Equal(cut.FindAll(".mc-past").Count, cut.FindAll("[data-id='all'], [data-id='ended'], [data-id='long']").Count);
+        Assert.Empty(cut.FindAll(".mc-cell.mc-past, .mc-column.mc-past"));
+    }
+
+    [Fact]
+    public async Task ItemsAreDimmedWhenTheyEndWithoutDrawingEveryMinute()
+    {
+        var clock = new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.Zero) };
+        var drawn = 0;
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.DimPast, true)
+            .Add(static p => p.Items, [Item("c", 9, 13), Item("a", 9, 10.05), Item("b", 9, 11)])
+            .Add(static p => p.TimeProvider, clock)
+            .Add(static p => p.DayMark, day =>
+            {
+                drawn += day == Thursday ? 1 : 0;
+                return null;
+            }));
+        var once = drawn;
+
+        await PassAsync(2);
+        Assert.Equal(once, drawn);
+        Assert.Empty(Past());
+
+        await PassAsync(1);
+        Assert.Equal(2 * once, drawn);
+        Assert.Equal(["a"], Past());
+
+        await PassAsync(56);
+        Assert.Equal(2 * once, drawn);
+
+        await PassAsync(1);
+        Assert.Equal(3 * once, drawn);
+        Assert.Equal(["a", "b"], Past());
+
+        cut.Render(static parameters => parameters.Add(static p => p.DimPast, false));
+        var shown = drawn;
+        await PassAsync(121);
+        Assert.Equal(shown, drawn);
+        Assert.Empty(Past());
+
+        cut.Render(static parameters => parameters.Add(static p => p.DimPast, true).Add(static p => p.View, CalendarViewKind.Year).Add(static p => p.Items, [Item("d", 13, 14)]));
+        var year = drawn;
+        await PassAsync(61);
+        Assert.Equal(year, drawn);
+
+        Task PassAsync(int minutes)
+        {
+            clock.Now = clock.Now.AddMinutes(minutes);
+            clock.Fire();
+            return cut.InvokeAsync(static () => { });
+        }
+
+        IEnumerable<string?> Past() => cut.FindAll(".mc-past").Select(static x => x.GetAttribute("data-id")).Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void EveryLineOfTheTimeMovesEachMinuteWithoutDrawingTheRest()
     {
         var clock = new ManualTimeProvider { Now = new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.Zero) };
@@ -1783,6 +2026,7 @@ public sealed class MusselCalendarViewTests : BunitContext
     [InlineData(CalendarViewKind.Month)]
     [InlineData(CalendarViewKind.Schedule)]
     [InlineData(CalendarViewKind.Year)]
+    [InlineData(CalendarViewKind.Weeks)]
     public void EveryViewDrawsAtTheEndOfTheCalendar(CalendarViewKind view)
     {
         var cut = Render<MusselCalendarView>(parameters => parameters

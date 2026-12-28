@@ -33,6 +33,9 @@ internal static class CalendarLayout
         return DateOnly.FromDayNumber(Math.Min(Math.Max(last, first + 1), DateOnly.MaxValue.DayNumber));
     }
 
+    public static DateTime EndTime(CalendarItem item) =>
+        item.AllDay ? EndDay(item).ToDateTime(TimeOnly.MinValue) : item.End > item.Start ? item.End : item.Start;
+
     public static int DayCount(CalendarItem item) => EndDay(item).DayNumber - FirstDay(item).DayNumber;
 
     public static List<DateOnly> DaysOf(DateOnly first, int count, IReadOnlyCollection<DayOfWeek>? hidden = null)

@@ -6,37 +6,39 @@ The calendar component. It fills the height of its parent, and other attributes 
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `View` | `CalendarViewKind` | `Week` | `Day`, `Week`, `Days`, `Month`, `Schedule` or `Year` |
-| `Date` | `DateOnly` | today | The day, the first of the N days or of the schedule, or a day in the week, the month or the year to show |
+| `View` | `CalendarViewKind` | `Week` | `Day`, `Week`, `Days`, `Weeks`, `Month`, `Schedule` or `Year` |
+| `Date` | `DateOnly` | today | The day, the first of the N days or of the schedule, or a day in the week, the first of the N weeks, the month or the year to show |
 | `DayCount` | `int` | `4` | Days of `Days` |
-| `FirstDayOfWeek` | `DayOfWeek` | `Sunday` | The first day of `Week`, `Month` and `Year` |
-| `HiddenDays` | `IReadOnlyCollection<DayOfWeek>` | empty | Days of the week that `Week`, `Days` and `Month` leave out, such as Saturday and Sunday; `Days` shows `DayCount` days from `Date` without them, and `Day` shows any day. An item over them shows on the shown days; every day given hides none |
-| `ShowWeekNumbers` | `bool` | `false` | Writes the week number of each row of `Month` in a column at its left: the ISO 8601 week of the Thursday of the row, whatever `FirstDayOfWeek` is. The other views do not write it |
+| `WeekCount` | `int` | `2` | Weeks of `Weeks`, one or more: the cells of the month view from the week of `Date`, without days outside a month |
+| `FirstDayOfWeek` | `DayOfWeek?` | `null` | The first day of `Week`, `Weeks`, `Month` and `Year`; the one of the culture when `null` |
+| `HiddenDays` | `IReadOnlyCollection<DayOfWeek>` | empty | Days of the week that `Week`, `Days`, `Weeks` and `Month` leave out, such as Saturday and Sunday; `Days` shows `DayCount` days from `Date` without them, and `Day` shows any day. An item over them shows on the shown days; every day given hides none |
+| `ShowWeekNumbers` | `bool` | `false` | Writes the week number of each row of `Weeks` and `Month` in a column at its left: the ISO 8601 week of the Thursday of the row, whatever `FirstDayOfWeek` is. The other views do not write it |
 | `Items` | `IReadOnlyList<CalendarItem>` | empty | The items to show |
 | `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
 | `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid, and the shortest length a resize there leaves; zero or negative is taken as `15` |
 | `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, of an all-day item dropped on the time grid, and of a drag source without `Duration`; zero or negative is taken as `60` |
 | `HourHeight` | `int` | `48` | Pixels of an hour; zero or negative is taken as `48` |
-| `StartHour`, `EndHour` | `int` | `0`, `24` | The hours of the time grid, such as `8` and `18`; the whole day unless they are from 0 to 24 with `StartHour` before `EndHour`. The month, the schedule and the year do not use them |
+| `StartHour`, `EndHour` | `int` | `0`, `24` | The hours of the time grid, such as `8` and `18`; the whole day unless they are from 0 to 24 with `StartHour` before `EndHour`. The other views do not use them |
 | `ScrollHour` | `int` | `8` | The hour at the top when the time grid appears and when its hours change; the nearest end when it is not in them |
 | `ShowScrollMarks` | `bool` | `false` | Marks at the top and bottom of each column of the time grid with the number of its items wholly above or below what is in sight, also those outside `StartHour` to `EndHour`; a click or a tap on one scrolls to the nearest of them, or to the end of the grid when it has none left there. The all-day lane has none, and they are not tab stops |
-| `MonthLanes` | `int` | `0` | Lanes of a month cell; `0` fits them to the row height. When a day has more items, the last lane shows how many are hidden |
+| `MonthLanes` | `int` | `0` | Lanes of a cell of `Weeks` and `Month`; `0` fits them to the row height. When a day has more items, the last lane shows how many are hidden |
 | `OverlapMode` | `CalendarOverlapMode` | `Columns` | Overlapping timed items side by side (`Columns`) or stacked with an offset (`Stack`) |
 | `ReadOnly` | `bool` | `false` | Stops selecting ranges, and moving and resizing items |
+| `DimPast` | `bool` | `false` | Fades the items that have ended, an all-day item after its last day, in every view but the year. They are selected and moved as before |
 | `AllDayText` | `string` | `All day` | The label of the all-day lane, and the time of items that cover the whole day in the schedule |
 | `MoreFormat` | `string` | `+{0}` | The text of the hidden items of a month cell |
 | `EmptyText` | `string` | `No events` | The text of a schedule without days with items |
 | `ItemCountFormat` | `string` | `Events: {0}` | The count of items added to the label of a day in the year view |
 | `NeedsActionText`, `TentativeText`, `DeclinedText` | `string` | `Not responded`, `Maybe`, `Declined` | The `Response` of an item, read last in its label; `Accepted` and an empty text add nothing |
 | `HourFormat`, `TimeFormat` | `string` | `H:mm` | Formats of the hour labels and of the times of items, such as `h tt` and `h:mm tt`. A single custom specifier needs `%` (`%H`), because one letter alone is a standard format |
-| `MonthDayFormat` | `string?` | `null` | The format of the first day of a month in the month view, such as `MMM d`; unset writes `M/d` or `d/M` in the order of the culture, with the date separator of the culture in place of `/` (`1.12` in de-DE) |
+| `MonthDayFormat` | `string?` | `null` | The format of the first day of a month in `Month` and `Weeks`, and of the first day of `Weeks`, such as `MMM d`; unset writes `M/d` or `d/M` in the order of the culture, with the date separator of the culture in place of `/` (`1.12` in de-DE) |
 | `ScheduleDayFormat` | `string` | `MMM, ddd` | The format beside each date of the schedule |
-| `WeekdayFormat` | `string` | `ddd` | The format of the weekday above each date of the time grid, such as `dddd` or `(ddd)`; the head of the month view keeps the abbreviated names. A single custom specifier needs `%` |
+| `WeekdayFormat` | `string` | `ddd` | The format of the weekday above each date of the time grid, such as `dddd` or `(ddd)`; the head of `Weeks` and `Month` keeps the abbreviated names. A single custom specifier needs `%` |
 | `SecondaryOffset` | `TimeSpan?` | `null` | The difference of a second time zone from the shown hours, such as `-9:00` for UTC beside Japan time; adds its hour labels, none when `null` |
 | `TimeZoneText`, `SecondaryTimeZoneText` | `string?` | `null` | Labels above the two columns of hour labels, shown with `SecondaryOffset` |
-| `Culture` | `CultureInfo?` | `null` | Weekday names and labels; the current culture when `null`. Dates are written with the Gregorian calendar, also for cultures whose default calendar is another one |
-| `TimeProvider` | `TimeProvider?` | `null` | Today and the current time line; the system clock when `null` |
+| `Culture` | `CultureInfo?` | `null` | Weekday names, labels and the first day of the week; the current culture when `null`. Dates are written with the Gregorian calendar, also for cultures whose default calendar is another one |
+| `TimeProvider` | `TimeProvider?` | `null` | Today, the current time line and the items of `DimPast`; the system clock when `null` |
 
 On Interactive Server, the defaults of `Date` and `TimeProvider` come from the clock and time zone of the server. Pass the user's date and a `TimeProvider` with the user's time zone.  
 The view does not convert time zones: give `SecondaryOffset` for the shown range, as one offset is used for the whole range.  
@@ -75,7 +77,7 @@ An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor 
 
 On touch, a long press is 400 ms, and one released without moving acts as a tap.  
 An edge is 6 px for the mouse and the pen and 12 px on touch, and a third of the item at most. An item that goes on before or after midnight has square corners and no edge on that side.  
-A bar is an item in the all-day lane, or one of the month view other than a timed item within a day. Its edges go to the day under the pointer, also in another week of the month, and leave one day at least. A timed item shown as a bar keeps the times of both ends, and stops at the first day where the end is after the start. A side that goes on to another week, a hidden day or a day not shown has no edge.  
+A bar is an item in the all-day lane, or one of `Weeks` and `Month` other than a timed item within a day. Its edges go to the day under the pointer, also in another week, and leave one day at least. A timed item shown as a bar keeps the times of both ends, and stops at the first day where the end is after the start. A side that goes on to another week, a hidden day or a day not shown has no edge.  
 An item partly outside `StartHour` to `EndHour` is cut there as at midnight, with its title from the top of what is left, and one wholly outside is not in the time grid; the current time line shows only within them.  
 When they hide hours, selecting, moving and resizing in the time grid stay within them: a click selects to `EndHour` at most, a move keeps the length, an end that is already outside goes no further out, and a resize leaves a slot in them. What is dropped on the time grid from elsewhere starts earlier to end by `EndHour`, or at `StartHour` when it is longer than the hours.  
 A drag of the view or of a drag source is also cancelled when the window loses focus, such as by switching to another app, and a mouse drag when the pointer moves without the button, as when the page missed the release; a press that has not started a drag then raises no click either. A drag released outside the view, also outside the window, ends as its preview shows.  
@@ -87,7 +89,7 @@ Each month of the year view is an ARIA grid named by its title. Tab stops at one
 
 A timed item dropped on the all-day lane becomes an all-day item of that day, and an all-day item dropped on the time grid gets `DefaultMinutes`; a timed item of 24 hours or more dropped from the all-day lane on the time grid keeps its length.  
 A drag near the top or bottom of the time grid scrolls it once the pointer has been in the time grid away from them, or has moved 4 px (8 px on touch) toward the edge since it came near it; this starts over when the pointer leaves where the drag scrolls, as for the all-day lane. So a drag that passes an edge on its way in, or starts near one and moves away, does not scroll it. On touch, moving before the long press scrolls the page.  
-A drag source goes to the time grid and the all-day lane of `Day`, `Week` and `Days`, and to the cells of `Month`. On the time grid it starts at the top of the slot under the pointer, or earlier to end by `EndHour` when hours are hidden, and keeps `Duration`; on days it is an all-day item of `Duration` rounded up to whole days, one day at least. One of 24 hours or more dropped on the time grid shows in the all-day lane once added. A drop that would end after the last day of the calendar raises nothing.  
+A drag source goes to the time grid and the all-day lane of `Day`, `Week` and `Days`, and to the cells of `Weeks` and `Month`. On the time grid it starts at the top of the slot under the pointer, or earlier to end by `EndHour` when hours are hidden, and keeps `Duration`; on days it is an all-day item of `Duration` rounded up to whole days, one day at least. One of 24 hours or more dropped on the time grid shows in the all-day lane once added. A drop that would end after the last day of the calendar raises nothing.  
 
 ## 🖐️ MusselCalendarDragSource
 
@@ -113,12 +115,12 @@ A small month to pick a date, also without `MusselCalendarView`. Other attribute
 |---|---|---|---|
 | `Date`, `DateChanged` | `DateOnly` | today | The selected date; works with `@bind-Date` |
 | `Month`, `MonthChanged` | `DateOnly` | the month of `Date` | The shown month (its first day); works with `@bind-Month`. When `Month` is given, a new `Date` does not change the shown month |
-| `FirstDayOfWeek` | `DayOfWeek` | `Sunday` | The first day of the week |
+| `FirstDayOfWeek` | `DayOfWeek?` | `null` | The first day of the week; the one of the culture when `null` |
 | `ShowWeekNumbers` | `bool` | `false` | Writes the week number of each row as in the view, in a row header at its left |
 | `Highlight` | `CalendarRange?` | `null` | Days to mark, such as the range of the calendar view |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days as in the view; the label and the color of the date are used |
 | `PreviousText`, `NextText` | `string` | `Previous month`, `Next month` | Labels of the arrow buttons |
-| `Culture` | `CultureInfo?` | `null` | The month title and weekday names; the current culture when `null`, written with the Gregorian calendar |
+| `Culture` | `CultureInfo?` | `null` | The month title, weekday names and the first day of the week; the current culture when `null`, written with the Gregorian calendar |
 | `TimeProvider` | `TimeProvider?` | `null` | Today; the system clock when `null` |
 
 On Interactive Server, the defaults of `Date` and `TimeProvider` come from the clock and time zone of the server, as in the view.  
@@ -158,11 +160,12 @@ Each day gets one column per resource in the order of `Resources`, under the hea
 | Name | Description |
 |---|---|
 | `Label` | The name of the day, such as a holiday; the tooltip of its date, which screen readers read after the date |
+| `Note` | A short text written beside the date, such as another calendar or a closing day: at the right of the date in `Weeks` and `Month`, below it in `Day`, `Week` and `Days`, and below the weekday in the schedule. A tooltip shows the whole text where it is cut, and cells narrower than 64 px leave it out. The year view and `MusselMiniMonth` do not write it |
 | `Off` | A day off; its month cell, unless outside the month, its column of the time grid and its cell of the all-day lane get `--mussel-calendar-off` |
 | `Color` | A CSS color of its date, with the limits of `Color` of `CalendarItem`; the usual color when `null` or outside the limits |
 | `WorkStart`, `WorkEnd` | Working hours; the rest of the shown hours of its column in the time grid gets `--mussel-calendar-off` under the hour lines. A `WorkStart` later than `WorkEnd` is a shift past midnight, and the time from `WorkEnd` to `WorkStart` is shaded. Nothing more is shaded when one is missing, when they are equal, or on a day off |
 
-The dates of today, of the selected day of `MusselMiniMonth` and of days outside the month keep their look; days outside the month still get `Label`. The views do not write `Label` as text; show the names of holidays as items, such as read-only all-day items.  
+The dates of today, of the selected day of `MusselMiniMonth` and of days outside the month keep their look; days outside the month still get `Label` and `Note`. The views do not write `Label` as text; show the names of holidays as items, such as read-only all-day items.  
 
 ## 📐 CalendarRange
 
@@ -174,16 +177,23 @@ The days a view shows.
 | `Start`, `End`, `Days` | The first day, the day after the last, and the number of days |
 | `StartTime`, `EndTime` | `Start` and `End` at 0:00 |
 | `Contains(day)` | Whether the range has the day |
-| `Of(view, day, firstDayOfWeek, dayCount)` | The range of a view; a month covers whole weeks, the schedule its first 30 days from the day, and a year January to December; at the end of the calendar the range moves back so that `End` fits |
-| `Move(view, day, direction, dayCount)` | The date of the previous (`-1`) or next (`1`) page; at the ends of the calendar it stays on the first or last page that `Of` shows, and the month and year views keep the day |
-| `Of(view, day, firstDayOfWeek, dayCount, hiddenDays)`, `Move(view, day, direction, dayCount, hiddenDays)` | The same with `HiddenDays` of the view; `Days` counts and moves `dayCount` days without them |
+| `Of(view, day, firstDayOfWeek, count)` | The range of a view, with `count` days of `Days` or weeks of `Weeks`; a month covers whole weeks, the schedule its first 30 days from the day, and a year January to December; at the end of the calendar the range moves back so that `End` fits |
+| `Move(view, day, direction, count)` | The date of the previous (`-1`) or next (`1`) page; at the ends of the calendar it stays on the first or last page that `Of` shows, and the month and year views keep the day |
+| `Of(view, day, firstDayOfWeek, count, hiddenDays)`, `Move(view, day, direction, count, hiddenDays)` | The same with `HiddenDays` of the view; `Days` counts and moves `count` days without them |
 | `StartOfWeek(day, firstDayOfWeek)` | The first day of the week of the day, but not before 0001-01-01 |
+
+For a view without `FirstDayOfWeek`, pass the first day of its culture.  
+
+```csharp
+var firstDayOfWeek = (culture ?? CultureInfo.CurrentCulture).DateTimeFormat.FirstDayOfWeek;
+var range = CalendarRange.Of(CalendarViewKind.Weeks, date, firstDayOfWeek, weekCount);
+```
 
 ## 🖼️ Export
 
 `MusselCalendarView` has `ExportSvgAsync(options, cancellationToken)` and `ExportImageAsync(options, cancellationToken)`, which return a `CalendarExportResult`: `Content` (a `Stream` at its start that the app disposes, or `null` when nothing was exported) and `Error` (`CalendarExportError.TooLarge` for an image larger than the canvas of the browser allows). A view that takes no space on the page, such as one inside `display: none`, returns neither.  
 Until JS is attached to the view, and after the view is disposed, both throw `InvalidOperationException`. An export still running when the view is disposed returns a result without `Content` and `Error`.  
-The current `View` is exported as it is shown, at the width of the view on the page, once the renders already queued are drawn; when the same handler changes parameters of the view, call `StateHasChanged` before the export. The time grid of `Day`, `Week` and `Days` is as tall as the exported hours, with every lane of the all-day row, and leaves out the hour labels that do not fit in it, such as 7:00 and 21:00 for the hours from 7 to 21. An item that starts before the exported hours shows its title, time and location from the top of what is left. With `ShowScrollMarks`, the marks of the time grid count the items outside the exported hours. The schedule has every day it has loaded and the year view every month; the month view keeps its size on the page, with its hidden counts. The current time line and today are drawn as shown, and the view on the page does not scroll.  
+The current `View` is exported as it is shown, at the width of the view on the page, once the renders already queued are drawn; when the same handler changes parameters of the view, call `StateHasChanged` before the export. The time grid of `Day`, `Week` and `Days` is as tall as the exported hours, with every lane of the all-day row, and leaves out the hour labels that do not fit in it, such as 7:00 and 21:00 for the hours from 7 to 21. An item that starts before the exported hours shows its title, time and location from the top of what is left. With `ShowScrollMarks`, the marks of the time grid count the items outside the exported hours. The schedule has every day it has loaded and the year view every month; `Weeks` and `Month` keep their size on the page, with their hidden counts. The current time line, today and the items of `DimPast` are drawn as shown, and the view on the page does not scroll.  
 The marks of the pointer and the focus, the range being selected, the preview of a drop and the faded look of the item being dragged are left out; an item that waits for the answer to its move is drawn where it is.  
 Classes, styles and `data-*` attributes are not exported: colors, lines and text formats are written as attributes, positions in pixels, gradients such as the stripes of `Tentative` items as shapes, and the HTML of the view as SVG text and shapes, so the SVG looks the same without the CSS and in apps such as Word. The language of the page goes in `xml:lang`, so a generic font such as `sans-serif` is the one of the page.  
 
@@ -233,7 +243,7 @@ These are for the calendar only. Set them on `.mussel-calendar` or on a `class` 
 | `--mussel-calendar-today`, `--mussel-calendar-today-text` | The date of today, the focus ring and the marks of the year view |
 | `--mussel-calendar-now` | The current time line |
 | `--mussel-calendar-event` | Items without `Color` |
-| `--mussel-calendar-event-text` | The text of items drawn on their color, that is bars and items of the time grid; unset, white when the OKLCH lightness of the color of each item is below 0.75 and dark gray (`oklch(0.38 0 0)`) otherwise, or white in browsers without relative colors. The lightness does not count transparency, so set this for translucent colors |
+| `--mussel-calendar-event-text` | The text of items drawn on their color, that is bars and items of the time grid; unset, white when the OKLCH lightness of the color of each item is below 0.75 and dark gray (`oklch(0.38 0 0)`) otherwise, or white in browsers without relative colors. The lightness does not count transparency, so set this for translucent colors. Items faded by `DimPast` do not use it |
 | `--mussel-calendar-hover` | Dates, chips, hidden counts, marks of `ShowScrollMarks`, schedule items and days of the year view under the pointer |
 | `--mussel-calendar-range`, `--mussel-calendar-range-border` | The range while selecting |
 | `--mussel-calendar-gutter` | The width of the hour labels; twice with `SecondaryOffset` |

@@ -32,6 +32,22 @@ public sealed class MusselMiniMonthTests : BunitContext
     }
 
     [Fact]
+    public void WithoutAFirstDayTheWeekStartsAsInTheCulture()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ar-EG");
+        var cut = Render<MusselMiniMonth>(static parameters => parameters.Add(static p => p.Date, Thursday).Add(static p => p.ShowWeekNumbers, true));
+        Assert.Equal("2026-10-31", cut.Find(".mm-day").GetAttribute("data-date"));
+
+        cut.Render(static parameters => parameters.Add(static p => p.Culture, CultureInfo.GetCultureInfo("de-DE")));
+        Assert.Equal("2026-10-26", cut.Find(".mm-day").GetAttribute("data-date"));
+        Assert.Equal("Montag", cut.Find(".mm-weekday").GetAttribute("abbr"));
+        Assert.Equal("44", cut.Find(".mm-week-number").TextContent);
+
+        cut.Render(static parameters => parameters.Add(static p => p.FirstDayOfWeek, DayOfWeek.Sunday));
+        Assert.Equal("2026-11-01", cut.Find(".mm-day").GetAttribute("data-date"));
+    }
+
+    [Fact]
     public void WeekNumbersHeadEachRowWithTheIsoWeekOfItsThursday()
     {
         var cut = Render<MusselMiniMonth>(static parameters => parameters

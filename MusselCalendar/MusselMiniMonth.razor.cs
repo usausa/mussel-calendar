@@ -23,6 +23,8 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
 
     private CultureInfo? givenCulture;
 
+    private DayOfWeek weekStart;
+
     private DateOnly month;
 
     private DateOnly shown;
@@ -57,7 +59,7 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
     public EventCallback<DateOnly> MonthChanged { get; set; }
 
     [Parameter]
-    public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
+    public DayOfWeek? FirstDayOfWeek { get; set; }
 
     [Parameter]
     public bool ShowWeekNumbers { get; set; }
@@ -117,6 +119,7 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
             FormatCulture = CalendarCulture.Gregorian(culture);
         }
 
+        weekStart = FirstDayOfWeek ?? culture.DateTimeFormat.FirstDayOfWeek;
         var previous = month;
         if (monthGiven && (Month != shownMonth))
         {
@@ -316,11 +319,11 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
     private bool InMonth(DateOnly day) => (day.Year == month.Year) && (day.Month == month.Month);
 
     private string? WeekNumberText(int week) =>
-        (DayAt(week * 7) ?? DayAt((week * 7) + 6)) is { } day ? CalendarWeekNumber.Of(day, FirstDayOfWeek).ToString(FormatCulture) : null;
+        (DayAt(week * 7) ?? DayAt((week * 7) + 6)) is { } day ? CalendarWeekNumber.Of(day, weekStart).ToString(FormatCulture) : null;
 
     private DateOnly? DayAt(int cell)
     {
-        var number = month.DayNumber - CalendarRange.DaysIntoWeek(month, FirstDayOfWeek) + cell;
+        var number = month.DayNumber - CalendarRange.DaysIntoWeek(month, weekStart) + cell;
         return (number < 0) || (number > DateOnly.MaxValue.DayNumber) ? null : DateOnly.FromDayNumber(number);
     }
 

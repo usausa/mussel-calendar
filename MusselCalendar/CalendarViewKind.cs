@@ -7,5 +7,6 @@ public enum CalendarViewKind
     Days,
     Month,
     Schedule,
-    Year
+    Year,
+    Weeks
 }
