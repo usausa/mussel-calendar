@@ -974,7 +974,7 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         var held = await page.EvaluateAsync<string[]>("() => window.held");
 
         Assert.Equal([true, true, true], keys);
-        Assert.Equal(["OnStepAsync"], held);
+        Assert.Equal(["OnStepAsync", "OnItemClickAsync"], held);
     }
 
     [Fact]
@@ -1763,6 +1763,31 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(title).Not.ToHaveTextAsync(start);
         await page.WaitForFunctionAsync($"() => {{ const list = document.querySelector('.mussel-calendar .mc-schedule'); return (list !== null) && (list !== window.kept) && {settled}; }}");
         Assert.Equal(0, await list.EvaluateAsync<double>("list => list.scrollTop"));
+    }
+
+    [Fact]
+    public async Task AStoppedScheduleAtItsEndGoesOnOnceItHasMore()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.CountCallsAsync("OnScheduleEndAsync");
+        await sample.ShowAsync("スケジュール");
+        await page.WaitForFunctionAsync("() => { const list = document.querySelector('.mussel-calendar .mc-schedule'); return (list !== null) && (window.answered === window.sent.length) && ((list.scrollHeight - list.clientHeight) >= list.clientHeight); }");
+        var calls = await page.EvaluateAsync<int>(
+            """
+            async () => {
+                const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                const list = document.querySelector('.mussel-calendar .mc-schedule');
+                list.removeAttribute('data-more');
+                list.scrollTop = list.scrollHeight;
+                await frames();
+                return window.sent.length;
+            }
+            """);
+
+        await page.EvaluateAsync("() => document.querySelector('.mussel-calendar .mc-schedule').setAttribute('data-more', 'true')");
+
+        await page.WaitForFunctionAsync("calls => window.sent.length > calls", calls, new() { Timeout = 5_000 });
     }
 
     [Fact]

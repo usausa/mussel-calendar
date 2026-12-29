@@ -37,7 +37,7 @@ public sealed partial class MusselCalendarView
         }
 
         var first = timed.Min(static x => x.StartMinute) / 60;
-        var last = (int)Math.Ceiling(timed.Max(static x => x.EndMinute) / 60.0);
-        return (first, last);
+        var last = timed.Max(x => CalendarLayout.EndHour(x.Item, columns[x.Day].Day));
+        return (first, Math.Min(last, hours.End));
     }
 }

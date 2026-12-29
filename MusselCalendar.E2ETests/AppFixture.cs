@@ -73,9 +73,9 @@ public sealed partial class AppFixture : IAsyncLifetime
         }
     }
 
-    public async Task<SamplePage> OpenAsync(string path, string mode, bool touch = false, bool clock = false, int delay = 0)
+    public async Task<SamplePage> OpenAsync(string path, string mode, bool touch = false, bool clock = false, int delay = 0, string? zone = null)
     {
-        var page = await OpenBlankAsync(touch).ConfigureAwait(false);
+        var page = await OpenBlankAsync(touch, zone: zone).ConfigureAwait(false);
         if (delay > 0)
         {
             await SlowConnection.AddAsync(page.Page.Context, delay).ConfigureAwait(false);
@@ -91,14 +91,14 @@ public sealed partial class AppFixture : IAsyncLifetime
         return page;
     }
 
-    public async Task<SamplePage> OpenBlankAsync(bool touch = false, bool javaScriptEnabled = true)
+    public async Task<SamplePage> OpenBlankAsync(bool touch = false, bool javaScriptEnabled = true, string? zone = null)
     {
         if (browser is null)
         {
             Assert.Skip("Neither Edge nor Chrome was found, so the E2E test is skipped.");
         }
 
-        var context = await browser.NewContextAsync(new() { JavaScriptEnabled = javaScriptEnabled, ViewportSize = new() { Width = 1280, Height = 900 }, HasTouch = touch }).ConfigureAwait(false);
+        var context = await browser.NewContextAsync(new() { JavaScriptEnabled = javaScriptEnabled, ViewportSize = new() { Width = 1280, Height = 900 }, HasTouch = touch, TimezoneId = zone }).ConfigureAwait(false);
         return new SamplePage(context, await context.NewPageAsync().ConfigureAwait(false));
     }
 

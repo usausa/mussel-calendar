@@ -35,7 +35,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private const int MinHeight = 14;
 
+    private const int ShortestMinutes = 15;
+
     private const int ScheduleMissLimit = 12;
+
+    private const int ScheduleChunk = 60;
 
     private readonly List<MonthWeek> weeks = [];
 
@@ -75,6 +79,10 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private List<ScheduleDay> schedule = [];
 
+    private int drawnDays;
+
+    private CalendarDayMark?[] marks = [];
+
     private Dictionary<DateOnly, int> dayCounts = [];
 
     private int allDayLanes;
@@ -82,6 +90,14 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     private int fittedLanes = FallbackLanes;
 
     private int fitKey;
+
+    private TimeZoneInfo? zone;
+
+    private TimeProvider? datedClock;
+
+    private bool dateGiven;
+
+    private bool dated;
 
     private DateOnly today;
 
@@ -255,7 +271,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private TimeProvider Clock => TimeProvider ?? TimeProvider.System;
 
-    private DateTime Now => Clock.GetLocalNow().DateTime;
+    private DateTime Now => BrowserZone.Now(TimeProvider, zone);
 
     private int Slot => SlotMinutes > 0 ? SlotMinutes : FallbackSlotMinutes;
 
@@ -273,9 +289,11 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private string DropText => Dropped.HasDelegate ? "true" : "false";
 
+    private bool HasUndrawnDays => drawnDays < schedule.Count;
+
     private bool CanExtendSchedule => (View == CalendarViewKind.Schedule) && (scheduleMisses < ScheduleMissLimit) && (range.End < DateOnly.MaxValue);
 
-    private string? ScheduleMoreText => CanExtendSchedule ? "true" : null;
+    private string? ScheduleMoreText => HasUndrawnDays || CanExtendSchedule ? "true" : null;
 
     private int? GridScrollHour => View is CalendarViewKind.Day or CalendarViewKind.Week or CalendarViewKind.Days ? ScrollHour : null;
 
@@ -309,6 +327,12 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         builder.CloseComponent();
     };
 
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        dateGiven |= parameters.TryGetValue<DateOnly>(nameof(Date), out _);
+        return base.SetParametersAsync(parameters);
+    }
+
     protected override void OnInitialized()
     {
         var second = Clock.GetLocalNow().Second;
@@ -318,6 +342,13 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
     protected override void OnParametersSet()
     {
         today = DateOnly.FromDateTime(Now);
+        if (!dateGiven && (!dated || !ReferenceEquals(TimeProvider, datedClock)))
+        {
+            dated = true;
+            datedClock = TimeProvider;
+            Date = today;
+        }
+
         var culture = Culture ?? CultureInfo.CurrentCulture;
         if (!ReferenceEquals(culture, givenCulture))
         {
@@ -327,11 +358,14 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
         weekStart = FirstDayOfWeek ?? culture.DateTimeFormat.FirstDayOfWeek;
         range = CalendarRange.Of(View, Date, weekStart, View == CalendarViewKind.Weeks ? WeekCount : DayCount, HiddenDays);
+        var known = schedule;
         if ((View != CalendarViewKind.Schedule) || (range.Start != scheduleStart))
         {
             scheduleStart = range.Start;
             scheduleEnd = null;
             scheduleMisses = 0;
+            drawnDays = 0;
+            known = [];
         }
         else if (scheduleEnd is { } end)
         {
@@ -357,6 +391,12 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
                 break;
             case CalendarViewKind.Schedule:
                 schedule = CalendarLayout.BuildSchedule(shownItems, range);
+                drawnDays = CalendarLayout.KeepDrawn(known, drawnDays, schedule, ScheduleChunk);
+                if (schedule.Count > known.Count)
+                {
+                    scheduleMisses = 0;
+                }
+
                 break;
             case CalendarViewKind.Year:
                 dayCounts = CalendarLayout.CountDays(shownItems, range);
@@ -366,7 +406,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
                 allDayBars = HasResources
                     ? CalendarLayout.BuildResourceBars([.. shownItems.Where(CalendarLayout.InAllDayLane)], shownDays, Resources, out allDayLanes)
                     : CalendarLayout.BuildBars(shownItems.Where(CalendarLayout.InAllDayLane), shownDays, out allDayLanes);
-                timed = CalendarLayout.BuildTimed(shownItems, columns, hours, Slot, OverlapMode);
+                timed = CalendarLayout.BuildTimed(shownItems, columns, hours, ShortestMinutes, OverlapMode);
                 if (ShowScrollMarks && hours.HidesHours)
                 {
                     outside = CalendarLayout.CountOutside(shownItems, columns, hours);
@@ -540,11 +580,27 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
             if (!IsDisposed)
             {
-                await attached.InvokeVoidAsync("ready").ConfigureAwait(true);
+                Locate(await attached.InvokeAsync<BrowserZone?>("ready").ConfigureAwait(true));
             }
         }
         catch (JSDisconnectedException)
         {
+        }
+    }
+
+    private void Locate(BrowserZone? browser)
+    {
+        if (IsDisposed || (browser is null))
+        {
+            return;
+        }
+
+        zone = BrowserZone.Find(browser.Id, browser.Offset);
+        if ((TimeProvider is null) && BrowserZone.DiffersFromServer(zone))
+        {
+            dated = false;
+            OnParametersSet();
+            StateHasChanged();
         }
     }
 
@@ -601,21 +657,31 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     internal async Task OnScheduleEndAsync()
     {
+        if (HasUndrawnDays)
+        {
+            drawnDays = CalendarLayout.DrawMore(schedule, drawnDays, ScheduleChunk);
+            StateHasChanged();
+            return;
+        }
+
         if (!CanExtendSchedule)
         {
             return;
         }
 
-        var shown = schedule.Count;
+        var known = schedule;
         var end = DateOnly.FromDayNumber(Math.Min(range.End.DayNumber + CalendarRange.ScheduleDays, DateOnly.MaxValue.DayNumber));
         scheduleEnd = end;
         range = new CalendarRange(range.Start, end);
         FindShownItems();
         schedule = CalendarLayout.BuildSchedule(shownItems, range);
+        var kept = CalendarLayout.KeepDrawn(known, known.Count, schedule, 0);
+        drawnDays = kept;
         await ScheduleExtended.InvokeAsync(range).ConfigureAwait(true);
         if (scheduleEnd == end)
         {
-            scheduleMisses = schedule.Count > shown ? 0 : scheduleMisses + 1;
+            scheduleMisses = schedule.Count > known.Count ? 0 : scheduleMisses + 1;
+            drawnDays = Math.Max(drawnDays, CalendarLayout.DrawMore(schedule, Math.Min(kept, schedule.Count), ScheduleChunk));
         }
 
         StateHasChanged();
@@ -638,7 +704,12 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private void Building()
     {
-        exporter.Building();
+        if (exporter.Building())
+        {
+            drawnDays = schedule.Count;
+        }
+
+        MarkDays();
         nextEnd = DateTime.MaxValue;
         if (!DimPast || (View == CalendarViewKind.Year))
         {
@@ -655,6 +726,26 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             }
         }
     }
+
+    private void MarkDays()
+    {
+        if (columns.Count == 0)
+        {
+            return;
+        }
+
+        if (marks.Length != shownDays.Count)
+        {
+            marks = new CalendarDayMark?[shownDays.Count];
+        }
+
+        for (var i = 0; i < marks.Length; i++)
+        {
+            marks[i] = DayMark?.Invoke(shownDays[i]);
+        }
+    }
+
+    private CalendarDayMark? ColumnMark(int column) => marks[column * marks.Length / columns.Count];
 
     private string PastClass(string css, CalendarItem item) => DimPast && (CalendarLayout.EndTime(item) <= drawnAt) ? css + " mc-past" : css;
 
@@ -934,7 +1025,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         return day == today ? css + " mc-today" : css;
     }
 
-    private string AllDayCellClass(DateOnly day) => OffClass("mc-cell mc-allday-cell", DayMark?.Invoke(day));
+    private string AllDayCellClass(int column) => OffClass("mc-cell mc-allday-cell", ColumnMark(column));
 
     private static string ColumnClass(CalendarDayMark? mark) => mark switch
     {

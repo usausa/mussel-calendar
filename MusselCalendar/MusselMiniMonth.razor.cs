@@ -33,6 +33,14 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
 
     private DateOnly? focusDay;
 
+    private TimeZoneInfo? zone;
+
+    private TimeProvider? datedClock;
+
+    private bool dateGiven;
+
+    private bool dated;
+
     private DateOnly today;
 
     private ITimer? timer;
@@ -93,12 +101,13 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
 
     private TimeProvider Clock => TimeProvider ?? TimeProvider.System;
 
-    private DateOnly Today => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+    private DateOnly Today => DateOnly.FromDateTime(BrowserZone.Now(TimeProvider, zone));
 
     private DateOnly FocusDay => (focusDay is { } day) && InMonth(day) ? day : InMonth(Date) ? Date : month;
 
     public override Task SetParametersAsync(ParameterView parameters)
     {
+        dateGiven |= parameters.TryGetValue<DateOnly>(nameof(Date), out _);
         monthGiven = parameters.TryGetValue<DateOnly>(nameof(Month), out _);
         return base.SetParametersAsync(parameters);
     }
@@ -112,6 +121,13 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
     protected override Task OnParametersSetAsync()
     {
         today = Today;
+        if (!dateGiven && (!dated || !ReferenceEquals(TimeProvider, datedClock)))
+        {
+            dated = true;
+            datedClock = TimeProvider;
+            ShowToday();
+        }
+
         var culture = Culture ?? CultureInfo.CurrentCulture;
         if (!ReferenceEquals(culture, givenCulture))
         {
@@ -243,11 +259,38 @@ public sealed partial class MusselMiniMonth : IAsyncDisposable
 
             if (!IsDisposed)
             {
-                await attached.InvokeVoidAsync("ready").ConfigureAwait(true);
+                await LocateAsync(await attached.InvokeAsync<BrowserZone?>("ready").ConfigureAwait(true)).ConfigureAwait(true);
             }
         }
         catch (JSDisconnectedException)
         {
+        }
+    }
+
+    private async Task LocateAsync(BrowserZone? browser)
+    {
+        if (IsDisposed || (browser is null))
+        {
+            return;
+        }
+
+        zone = BrowserZone.Find(browser.Id, browser.Offset);
+        if ((TimeProvider is null) && BrowserZone.DiffersFromServer(zone))
+        {
+            dated = false;
+            var change = OnParametersSetAsync();
+            StateHasChanged();
+            await change.ConfigureAwait(true);
+        }
+    }
+
+    private void ShowToday()
+    {
+        var follows = !initialized || InMonth(Date);
+        Date = today;
+        if (!follows)
+        {
+            shown = today;
         }
     }
 

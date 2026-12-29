@@ -2,6 +2,8 @@ namespace MusselCalendar;
 
 using Microsoft.JSInterop;
 
+using MusselCalendar.Internal;
+
 internal sealed class LateRuntime : IJSRuntime
 {
     public TaskCompletionSource<IJSObjectReference> Import { get; } = new();
@@ -23,6 +25,8 @@ internal sealed class LateModule : IJSObjectReference
     public string? Fail { get; set; }
 
     public LateModule? Returned { get; set; }
+
+    public BrowserZone? Zone { get; set; }
 
     public TaskCompletionSource Resume { get; } = new();
 
@@ -53,5 +57,8 @@ internal sealed class LateModule : IJSObjectReference
 
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);
 
-    private TValue Result<TValue>() => typeof(TValue) == typeof(IJSObjectReference) ? (TValue)(object)(Returned ?? this) : default!;
+    private TValue Result<TValue>() =>
+        typeof(TValue) == typeof(IJSObjectReference) ? (TValue)(object)(Returned ?? this) :
+        typeof(TValue) == typeof(BrowserZone) ? (TValue)(object)Zone! :
+        default!;
 }

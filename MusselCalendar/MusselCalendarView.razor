@@ -67,8 +67,9 @@
             {
                 <div class="mc-schedule-empty">@EmptyText</div>
             }
-            @foreach (var group in schedule)
+            @for (var i = 0; i < drawnDays; i++)
             {
+                var group = schedule[i];
                 var day = group.Date;
                 var mark = DayMark?.Invoke(day);
                 <div class="@ScheduleDayClass(day)" @key="day">
@@ -162,7 +163,7 @@
                 @for (var i = 0; i < shownDays.Count; i++)
                 {
                     var day = shownDays[i];
-                    var mark = DayMark?.Invoke(day);
+                    var mark = marks[i];
                     <div class="@DayHeadClass(day)" style="@DayHeadStyle(i)">
                         <span class="mc-weekday">@WeekdayText(day)</span>
                         <button type="button" class="mc-date" aria-label="@DayLabel(day)" aria-current="@CurrentText(day)" title="@(mark?.Label)" style="@DateStyle(day, mark)" @onclick="() => DayClicked.InvokeAsync(day)">@day.Day</button>
@@ -185,7 +186,7 @@
                 @for (var i = 0; i < columns.Count; i++)
                 {
                     var column = columns[i];
-                    <div class="@AllDayCellClass(column.Day)" data-date="@IsoDate(column.Day)" data-resource="@column.Resource?.Id" style="grid-column: @(i + 2)"></div>
+                    <div class="@AllDayCellClass(i)" data-date="@IsoDate(column.Day)" data-resource="@column.Resource?.Id" style="grid-column: @(i + 2)"></div>
                 }
                 @foreach (var bar in allDayBars)
                 {
@@ -212,7 +213,7 @@
                         var index = i;
                         var day = columns[i].Day;
                         var resource = columns[i].Resource;
-                        var mark = DayMark?.Invoke(day);
+                        var mark = ColumnMark(i);
                         <div class="@ColumnClass(mark)" @key="(day, index % Math.Max(Resources.Count, 1))" style="@WorkStyle(mark)" data-date="@IsoDate(day)" data-resource="@resource?.Id">
                             @if (ShowScrollMarks)
                             {

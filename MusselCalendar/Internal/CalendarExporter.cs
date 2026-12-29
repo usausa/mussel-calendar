@@ -21,10 +21,16 @@ internal sealed class CalendarExporter
 
     public bool Disposed { get; private set; }
 
-    public void Building()
+    public bool Building()
     {
+        if (waiting.Count == 0)
+        {
+            return false;
+        }
+
         rendering.AddRange(waiting);
         waiting.Clear();
+        return true;
     }
 
     public void Rendered()

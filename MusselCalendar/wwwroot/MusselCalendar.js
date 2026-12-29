@@ -36,8 +36,8 @@ export const addMonths = (date, months) => {
     const last = utc(first.getUTCFullYear(), first.getUTCMonth() + 1, 0).getUTCDate();
     return `${year(first)}-${pad(first.getUTCMonth() + 1)}-${pad(Math.min(Number(date.slice(8, 10)), last))}`;
 };
-export const targetOf = (cell, e) => {
-    const date = stepOf(cell, e);
+export const targetOf = (cell, e, from = cell.dataset.date) => {
+    const date = stepOf(cell, e, from);
     if ((date !== null) && /^\d{4}-/.test(date) && (date >= '0001-01-01')) {
         return date;
     }
@@ -121,8 +121,8 @@ export const markColumns = (body) => {
     }
 };
 const dayIndexOf = (cell) => cell.cellIndex - (cell.parentElement?.querySelector('th') ? 1 : 0);
-const stepOf = (cell, e) => {
-    const date = cell.dataset.date;
+const stepOf = (cell, e, date) => {
+    const index = () => (((dayIndexOf(cell) + dayDiff(cell.dataset.date, date)) % 7) + 7) % 7;
     switch (e.key) {
         case 'ArrowLeft':
             return addDays(date, -1);
@@ -133,9 +133,9 @@ const stepOf = (cell, e) => {
         case 'ArrowDown':
             return addDays(date, 7);
         case 'Home':
-            return addDays(date, -dayIndexOf(cell));
+            return addDays(date, -index());
         case 'End':
-            return addDays(date, 6 - dayIndexOf(cell));
+            return addDays(date, 6 - index());
         case 'PageUp':
             return addMonths(date, e.shiftKey ? -12 : -1);
         case 'PageDown':
@@ -163,6 +163,14 @@ const themeOf = (element, names) => {
 const applyTheme = (element, theme) => {
     for (const [name, value] of theme) {
         element.style.setProperty(name, value);
+    }
+};
+const zoneOf = () => ({ id: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null, offset: -new Date().getTimezoneOffset() });
+const putOnTop = (element) => {
+    document.body.append(element);
+    if (typeof element.showPopover === 'function') {
+        element.popover = 'manual';
+        element.showPopover();
     }
 };
 const lookOf = (item) => {
@@ -240,13 +248,14 @@ class Calendar {
         this.lanes = 0;
         this.watching = 0;
         this.resizeObserver = new ResizeObserver(() => {
+            this.showHours();
             this.fit();
             this.mark();
             this.more();
         });
         this.resizeObserver.observe(root);
         this.observer = new MutationObserver(() => this.watch());
-        this.observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-outside', 'data-start-hour', 'data-end-hour'] });
+        this.observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'data-outside', 'data-start-hour', 'data-end-hour', 'data-more'] });
         this.shownBody = null;
         this.shownHours = '';
         this.showHours();
@@ -293,6 +302,9 @@ class Calendar {
         const body = scrollHour ? this.root.querySelector('.mc-body') : null;
         const hours = `${startHour}-${endHour}`;
         if (body && ((body !== this.shownBody) || (hours !== this.shownHours))) {
+            if (body.clientHeight === 0) {
+                return;
+            }
             body.scrollTop = Math.max(((scrollHour - startHour) * this.hourHeight) - SCROLL_MARGIN, 0);
         }
         this.shownBody = body;
@@ -494,11 +506,11 @@ class Calendar {
         if (!item) {
             return;
         }
-        const busy = this.drag || this.settling || this.external;
+        const dragging = this.drag || this.external;
         const id = item.dataset.id;
         if ((e.key === 'Enter') || (e.key === ' ')) {
             e.preventDefault();
-            if (!busy) {
+            if (!dragging) {
                 this.dotnet.invokeMethodAsync('OnItemClickAsync', id, ...anchorOf(item.getBoundingClientRect()), item.dataset.resource ?? null).catch(() => { });
             }
             return;
@@ -506,7 +518,7 @@ class Calendar {
         if (!e.altKey) {
             return;
         }
-        if (busy || (item.dataset.readOnly === 'true')) {
+        if (dragging || this.settling || (item.dataset.readOnly === 'true')) {
             if (ARROW_KEYS.includes(e.key)) {
                 e.preventDefault();
             }
@@ -577,7 +589,7 @@ class Calendar {
     }
 
     pointerDown(e) {
-        if (this.drag || this.pending || this.settling || (e.pointerType === 'touch') || (e.button !== 0)) {
+        if (this.drag || this.pending || (e.pointerType === 'touch') || (e.button !== 0)) {
             return;
         }
         const found = this.kindOf(e.target, e.clientX, e.clientY, MOUSE_EDGE);
@@ -659,7 +671,7 @@ class Calendar {
     }
 
     touchStart(e) {
-        if (this.drag || this.pending || this.settling || (e.touches.length !== 1)) {
+        if (this.drag || this.pending || (e.touches.length !== 1)) {
             return;
         }
         const touch = e.touches[0];
@@ -740,7 +752,7 @@ class Calendar {
 
     begin() {
         const p = this.pending;
-        if (p.item?.dataset.readOnly === 'true') {
+        if (this.settling || (p.item?.dataset.readOnly === 'true')) {
             if (!p.touch) {
                 p.canceled = true;
             }
@@ -865,7 +877,8 @@ class Calendar {
             d.result = { start: base + start, end: base + end, allDay: false, resource: d.anchor.column.element.dataset.resource ?? null };
             this.showTime(d.anchor.column, start, end, null);
         } else if ((d.kind === 'create-day') && d.anchorDate) {
-            const date = this.cellAt(d.x, d.y)?.dataset.date ?? d.anchorDate;
+            const date = this.dateAt(d.x, d.y) ?? d.date ?? d.anchorDate;
+            d.date = date;
             const reverse = dayDiff(d.anchorDate, date) < 0;
             const first = reverse ? date : d.anchorDate;
             const last = reverse ? d.anchorDate : date;
@@ -942,11 +955,10 @@ class Calendar {
             if (this.theme) {
                 applyTheme(element, this.theme);
             }
-            document.body.appendChild(element);
+            putOnTop(element);
             this.previews.push(element);
         }
         const element = this.previews[index];
-        element.style.display = 'block';
         const style = look?.style;
         element.classList.toggle('mc-preview-range', !look);
         element.classList.toggle('mc-preview-item', !!look && !style);
@@ -961,8 +973,8 @@ class Calendar {
     }
 
     hidePreviews(from) {
-        for (let i = from; i < this.previews.length; i++) {
-            this.previews[i].style.display = 'none';
+        for (const element of this.previews.splice(from)) {
+            element.remove();
         }
     }
 
@@ -982,6 +994,7 @@ class Calendar {
 
     showDays(first, end, resource = null) {
         const rows = new Map();
+        const lane = this.root.querySelector('.mc-allday')?.getBoundingClientRect();
         for (const cell of this.root.querySelectorAll('.mc-cell')) {
             const date = cell.dataset.date;
             if ((dayDiff(first, date) < 0) || (dayDiff(date, end) <= 0) || ((resource !== null) && (cell.dataset.resource !== resource))) {
@@ -994,7 +1007,7 @@ class Calendar {
                 row.left = Math.min(row.left, rect.left);
                 row.right = Math.max(row.right, rect.right);
             } else {
-                rows.set(key, { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+                rows.set(key, { left: rect.left, right: rect.right, top: Math.max(rect.top, lane?.top ?? rect.top), bottom: Math.min(rect.bottom, lane?.bottom ?? rect.bottom) });
             }
         }
         let index = 0;
@@ -1134,6 +1147,7 @@ class Calendar {
 
     settle(call, focusId, focusResource = null) {
         const state = { done: false, observer: null };
+        const from = document.activeElement;
         this.settling = state;
         const end = () => {
             if (state.done) {
@@ -1145,7 +1159,8 @@ class Calendar {
                 this.settling = null;
             }
             this.restore();
-            if (focusId) {
+            const active = document.activeElement;
+            if (focusId && ((active === document.body) || ((active === from) && (from.dataset.id !== focusId)))) {
                 const selector = `[data-id="${CSS.escape(focusId)}"]`;
                 const element = ((focusResource !== null) && this.root.querySelector(`${selector}[data-resource="${CSS.escape(focusResource)}"]`)) || this.root.querySelector(selector);
                 element?.focus({ preventScroll: true });
@@ -1250,10 +1265,7 @@ class Calendar {
         window.removeEventListener('blur', this.onBlur);
         this.resizeObserver.disconnect();
         this.observer.disconnect();
-        for (const element of this.previews) {
-            element.remove();
-        }
-        this.previews = [];
+        this.hidePreviews(0);
         this.root.removeAttribute('data-pen');
         delete this.root.dataset.attached;
     }
@@ -1400,7 +1412,7 @@ class DragSource {
         ghost.textContent = look.title;
         applyTheme(ghost, themeOf(this.element, GHOST_NAMES));
         ghost.style.setProperty('--mc-color', look.color ?? '');
-        document.body.append(ghost);
+        putOnTop(ghost);
         return ghost;
     }
 
@@ -1477,8 +1489,19 @@ class MiniMonth {
     constructor(root, dotnet) {
         this.root = root;
         this.dotnet = dotnet;
+        this.target = null;
         this.onKeyDown = (e) => this.keyDown(e);
+        this.onClick = () => {
+            this.target = null;
+        };
+        this.onFocusOut = (e) => {
+            if (!root.contains(e.relatedTarget)) {
+                this.target = null;
+            }
+        };
         root.addEventListener('keydown', this.onKeyDown);
+        root.addEventListener('click', this.onClick);
+        root.addEventListener('focusout', this.onFocusOut);
     }
 
     keyDown(e) {
@@ -1486,12 +1509,13 @@ class MiniMonth {
         if (!cell || !this.root.contains(cell) || e.altKey || e.ctrlKey || e.metaKey) {
             return;
         }
+        const from = this.target?.date ?? cell.dataset.date;
         if ((e.key === 'Enter') || (e.key === ' ')) {
             e.preventDefault();
-            this.dotnet.invokeMethodAsync('OnSelectDateAsync', cell.dataset.date).catch(() => { });
+            this.dotnet.invokeMethodAsync('OnSelectDateAsync', from).catch(() => { });
             return;
         }
-        const date = targetOf(cell, e);
+        const date = targetOf(cell, e, from);
         if (!date) {
             if (isMoveKey(e.key)) {
                 e.preventDefault();
@@ -1499,18 +1523,30 @@ class MiniMonth {
             return;
         }
         e.preventDefault();
-        this.root.querySelector(`td[data-date="${date}"]:not(.mm-outside)`)?.focus();
-        this.dotnet.invokeMethodAsync('OnFocusDateAsync', date).catch(() => { });
+        const target = { date };
+        this.target = target;
+        this.focus();
+        const answered = () => {
+            if (this.target) {
+                this.focus();
+            }
+            if (this.target === target) {
+                this.target = null;
+            }
+        };
+        this.dotnet.invokeMethodAsync('OnFocusDateAsync', date).then(answered, answered);
     }
 
     focus() {
         if (this.root.contains(document.activeElement)) {
-            this.root.querySelector('td[tabindex="0"]')?.focus();
+            this.root.querySelector(this.target ? `td[data-date="${this.target.date}"]:not(.mm-outside)` : 'td[tabindex="0"]')?.focus();
         }
     }
 
     dispose() {
         this.root.removeEventListener('keydown', this.onKeyDown);
+        this.root.removeEventListener('click', this.onClick);
+        this.root.removeEventListener('focusout', this.onFocusOut);
         delete this.root.dataset.attached;
     }
 }
@@ -1521,6 +1557,7 @@ export function attach(root, dotnet) {
         fit: () => calendar.fit(),
         ready: () => {
             root.dataset.attached = '';
+            return zoneOf();
         },
         dispose: () => calendar.dispose()
     };
@@ -1539,6 +1576,7 @@ export function attachMiniMonth(root, dotnet) {
         focus: () => miniMonth.focus(),
         ready: () => {
             root.dataset.attached = '';
+            return zoneOf();
         },
         dispose: () => miniMonth.dispose()
     };

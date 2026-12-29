@@ -129,6 +129,33 @@ internal static class CalendarLayout
         return result;
     }
 
+    public static int DrawMore(IReadOnlyList<ScheduleDay> days, int drawn, int count)
+    {
+        var added = 0;
+        while ((drawn < days.Count) && (added < count))
+        {
+            added += days[drawn].Items.Count;
+            drawn++;
+        }
+
+        return drawn;
+    }
+
+    public static int KeepDrawn(IReadOnlyList<ScheduleDay> before, int drawn, IReadOnlyList<ScheduleDay> days, int count)
+    {
+        var kept = 0;
+        if (drawn > 0)
+        {
+            var last = before[drawn - 1].Date;
+            while ((kept < days.Count) && (days[kept].Date <= last))
+            {
+                kept++;
+            }
+        }
+
+        return Math.Max(kept, DrawMore(days, drawn < before.Count ? 0 : kept, count));
+    }
+
     public static Dictionary<DateOnly, int> CountDays(IEnumerable<CalendarItem> items, CalendarRange range)
     {
         var counts = new Dictionary<DateOnly, int>();
@@ -211,6 +238,12 @@ internal static class CalendarLayout
         }
 
         return counts;
+    }
+
+    public static int EndHour(CalendarItem item, DateOnly day)
+    {
+        var ticks = ShownEnd(item).Ticks - (day.DayNumber * TimeSpan.TicksPerDay);
+        return (int)((ticks + TimeSpan.TicksPerHour - 1) / TimeSpan.TicksPerHour);
     }
 
     private static DateTime ShownEnd(CalendarItem item) =>

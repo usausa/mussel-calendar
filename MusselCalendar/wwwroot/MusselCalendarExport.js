@@ -1070,7 +1070,7 @@ function truncate(node, line, block, style, shared, range) {
     }
 
     stops.push(line.end);
-    let low = 0;
+    let low = 1;
     let high = stops.length - 1;
     while (low < high) {
         const middle = Math.ceil((low + high) / 2);

@@ -194,6 +194,20 @@ public sealed partial class ExportE2ETests(AppFixture app) : IClassFixture<AppFi
         Assert.Equal(before + 1, FadedPattern().Count(await SvgAsync(sample)));
     }
 
+    [Fact]
+    public async Task ATitleWithoutRoomKeepsItsFirstLetterAsOnThePage()
+    {
+        var sample = await OpenAsync(string.Empty, "server");
+        await sample.ShowAsync("週");
+        await Expect(sample.Calendar.Locator(".mc-event", new() { HasText = "定例会議" }).First).ToBeVisibleAsync();
+        await sample.Page.AddStyleTagAsync(new() { Content = ".mussel-calendar .mc-event { width: 30px !important; }" });
+
+        var svg = await SvgAsync(sample);
+
+        Assert.Contains(">定…</", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain(">…</", svg, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("月")]
     [InlineData("2週")]

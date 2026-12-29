@@ -16,7 +16,7 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `Items` | `IReadOnlyList<CalendarItem>` | empty | The items to show |
 | `Resources` | `IReadOnlyList<CalendarResource>` | empty | People, rooms or calendars that split each day of `Day`, `Week` and `Days` into a column each, in this order |
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days, such as days off and holidays; called for each shown day when the view renders |
-| `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid, and the shortest length a resize there leaves; zero or negative is taken as `15` |
+| `SlotMinutes` | `int` | `15` | The step of selecting, moving and resizing in the time grid, and the shortest length a resize there leaves; zero or negative is taken as `15`. Items shorter than 15 minutes are drawn as 15 minutes whatever the step |
 | `DefaultMinutes` | `int` | `60` | The length of a range selected by a click, of an all-day item dropped on the time grid, and of a drag source without `Duration`; zero or negative is taken as `60` |
 | `HourHeight` | `int` | `48` | Pixels of an hour; zero or negative is taken as `48` |
 | `StartHour`, `EndHour` | `int` | `0`, `24` | The hours of the time grid, such as `8` and `18`; the whole day unless they are from 0 to 24 with `StartHour` before `EndHour`. The other views do not use them |
@@ -38,9 +38,10 @@ The calendar component. It fills the height of its parent, and other attributes 
 | `SecondaryOffset` | `TimeSpan?` | `null` | The difference of a second time zone from the shown hours, such as `-9:00` for UTC beside Japan time; adds its hour labels, none when `null` |
 | `TimeZoneText`, `SecondaryTimeZoneText` | `string?` | `null` | Labels above the two columns of hour labels, shown with `SecondaryOffset` |
 | `Culture` | `CultureInfo?` | `null` | Weekday names, labels and the first day of the week; the current culture when `null`. Dates are written with the Gregorian calendar, also for cultures whose default calendar is another one |
-| `TimeProvider` | `TimeProvider?` | `null` | Today, the current time line and the items of `DimPast`; the system clock when `null` |
+| `TimeProvider` | `TimeProvider?` | `null` | Today, the current time line and the items of `DimPast`; the system clock in the time zone of the browser when `null` |
 
-On Interactive Server, the defaults of `Date` and `TimeProvider` come from the clock and time zone of the server. Pass the user's date and a `TimeProvider` with the user's time zone.  
+On Interactive Server and while prerendering, the time zone of the server is used until the script of the view has started; then the view takes the one of the browser, and is drawn again when its offset is another. A `Date` that is not given follows it. With `TimeProvider`, its time and time zone are used instead, also for the default of `Date`.  
+A date made by the app, such as `DateTime.Today`, stays the one of the server.  
 The view does not convert time zones: give `SecondaryOffset` for the shown range, as one offset is used for the whole range.  
 
 ### Events
@@ -59,7 +60,7 @@ The view does not convert time zones: give `SecondaryOffset` for the shown range
 `ItemChanged` does not change the item. Set the new values on the item to accept them; otherwise the item stays where it was. `Dropped` does not add an item either; add one to `Items` to place it.  
 `ResourceId` is the resource of the column, and `null` without `Resources`. A range selected in a column stays in the columns of its resource. A move to a column of another resource gives `ResourceIds` with the resource of the column it left replaced by the new one; when the item already has the new one, or without `Resources`, `ResourceIds` stays as it is.  
 Read-only items raise `ItemClicked` only. With `ReadOnly`, every item does so, and `RangeSelected` and `Dropped` are not raised; dates and hidden counts still raise their events.  
-The schedule lists the days with items, 30 days from `Date` at first. While less than its height is left below, as when it is scrolled to its end, it adds 30 days and raises `ScheduleExtended`, keeping the scroll position; it stops after 12 additions in a row without new days with items, and at the end of the calendar. A new `Date` or `View` starts it again with 30 days.  
+The schedule lists the days with items, 30 days from `Date` at first. It draws about 60 items at a time, in whole days. While less than its height is left below, as when it is scrolled to its end, it draws the next ones, and once all are drawn it adds 30 days and raises `ScheduleExtended`, keeping the scroll position. It stops after 12 additions in a row without new days with items, and at the end of the calendar; when a day gets its first item after that, it goes on. A new `Date` or `View` starts it again with 30 days.  
 `Anchor` (`CalendarAnchor` with `Left`, `Top`, `Width` and `Height`) is the place of the item, the range, the drop or the hidden count in the viewport, for a popup.  
 An exception from a handler reaches `ErrorBoundary`, as with an ordinary Blazor event. The same goes for `DateChanged` and `MonthChanged` of `MusselMiniMonth`.  
 
@@ -83,7 +84,7 @@ When they hide hours, selecting, moving and resizing in the time grid stay withi
 A drag of the view or of a drag source is also cancelled when the window loses focus, such as by switching to another app, and a mouse drag when the pointer moves without the button, as when the page missed the release; a press that has not started a drag then raises no click either. A drag released outside the view, also outside the window, ends as its preview shows.  
 When the app shows other days or another view during a drag, the drag goes on there; a resize or a range being selected on the time grid is cancelled when its day is no longer shown, and any drag when the new view has no place for it.  
 While a pen is over the view, the root gets `data-pen` and the view does not pan, except in the schedule and the year views, so the pen selects and moves as a mouse does.  
-While a move, a resize or a drop waits for its answer, the calendar takes no other drag or key move, and the preview of a drop stays, also while the handler awaits a dialog; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
+While a move, a resize or a drop waits for its answer, the calendar takes no other drag or key move, and the preview of a drop stays, also while the handler awaits a dialog; a click or a tap still opens an item or selects a slot, and Enter or Space opens an item; when no answer comes within 60 seconds, as when an Interactive Server connection is lost, it takes them again.  
 The schedule and the year views do not select or move: items of the schedule open by a click, a tap, Enter or Space, and a day of the year view raises `DayClicked`.  
 Each month of the year view is an ARIA grid named by its title. Tab stops at one day of the year; arrow keys move by a day (Left or Right) or a week (Up or Down), Home and End to the first and last day of the week, Page Up and Page Down by a month within the year, and Enter or Space raises `DayClicked`. With `MonthClicked`, Tab also stops at each month title, and Enter or Space on it raises `MonthClicked`. The date of today has `aria-current="date"` in every view.  
 
@@ -103,7 +104,7 @@ Wraps HTML of the app, such as a row of a list, so that it can be dragged to a v
 | `Color` | `string?` | `null` | The color of the preview and the ghost, with the limits of `Color` of `CalendarItem` |
 | `ChildContent` | `RenderFragment?` | `null` | The content to drag from |
 
-Over a view that takes it, a preview shows where it goes: in the look of an item on the time grid, and as a range on days. Elsewhere, a ghost of one lane with `Title` follows the pointer; it has the class `mussel-calendar-drag-ghost` and is added to `body`. When nothing takes the drop, or the drag is cancelled, the ghost returns to the source in 200 ms, or disappears at once with reduced motion or when the source is not shown.  
+Over a view that takes it, a preview shows where it goes: in the look of an item on the time grid, and as a range on days. Elsewhere, a ghost of one lane with `Title` follows the pointer; it has the class `mussel-calendar-drag-ghost` and is added to `body`. Both are in the top layer of the page, over a modal `dialog`. When nothing takes the drop, or the drag is cancelled, the ghost returns to the source in 200 ms, or disappears at once with reduced motion or when the source is not shown.  
 On touch, the root gets `data-armed` from the long press until the drag ends, for the look of the app.  
 While a pen is over it, the root gets `data-pen` and does not pan, so the pen drags it as a mouse does.  
 
@@ -121,9 +122,9 @@ A small month to pick a date, also without `MusselCalendarView`. Other attribute
 | `DayMark` | `Func<DateOnly, CalendarDayMark?>?` | `null` | Marks of days as in the view; the label and the color of the date are used |
 | `PreviousText`, `NextText` | `string` | `Previous month`, `Next month` | Labels of the arrow buttons |
 | `Culture` | `CultureInfo?` | `null` | The month title, weekday names and the first day of the week; the current culture when `null`, written with the Gregorian calendar |
-| `TimeProvider` | `TimeProvider?` | `null` | Today; the system clock when `null` |
+| `TimeProvider` | `TimeProvider?` | `null` | Today; the system clock in the time zone of the browser when `null` |
 
-On Interactive Server, the defaults of `Date` and `TimeProvider` come from the clock and time zone of the server, as in the view.  
+The time zone of the browser is taken as in the view. Without `Month`, the shown month follows a `Date` that is not given, unless the user has moved to another month by then.  
 The arrow buttons change the shown month without changing `Date`. `MonthChanged` reports every change of the shown month: by the buttons, by the keys, and, without `Month`, by a new `Date` in another month.  
 The days are an ARIA grid like the date picker of the WAI-ARIA Authoring Practices, named by the title, which is announced when the month changes. Tab stops at one day (the selected date, or the first day of the shown month); arrow keys move by a day or a week, Home and End to the first and last day of the week, Page Up and Page Down by a month and with Shift by a year, and Enter or Space selects. Moving out of the shown month shows the month of the day. The selected date has `aria-selected` and today `aria-current="date"`.  
 
@@ -193,7 +194,7 @@ var range = CalendarRange.Of(CalendarViewKind.Weeks, date, firstDayOfWeek, weekC
 
 `MusselCalendarView` has `ExportSvgAsync(options, cancellationToken)` and `ExportImageAsync(options, cancellationToken)`, which return a `CalendarExportResult`: `Content` (a `Stream` at its start that the app disposes, or `null` when nothing was exported) and `Error` (`CalendarExportError.TooLarge` for an image larger than the canvas of the browser allows). A view that takes no space on the page, such as one inside `display: none`, returns neither.  
 Until JS is attached to the view, and after the view is disposed, both throw `InvalidOperationException`. An export still running when the view is disposed returns a result without `Content` and `Error`.  
-The current `View` is exported as it is shown, at the width of the view on the page, once the renders already queued are drawn; when the same handler changes parameters of the view, call `StateHasChanged` before the export. The time grid of `Day`, `Week` and `Days` is as tall as the exported hours, with every lane of the all-day row, and leaves out the hour labels that do not fit in it, such as 7:00 and 21:00 for the hours from 7 to 21. An item that starts before the exported hours shows its title, time and location from the top of what is left. With `ShowScrollMarks`, the marks of the time grid count the items outside the exported hours. The schedule has every day it has loaded and the year view every month; `Weeks` and `Month` keep their size on the page, with their hidden counts. The current time line, today and the items of `DimPast` are drawn as shown, and the view on the page does not scroll.  
+The current `View` is exported as it is shown, at the width of the view on the page, once the renders already queued are drawn; when the same handler changes parameters of the view, call `StateHasChanged` before the export. The time grid of `Day`, `Week` and `Days` is as tall as the exported hours, with every lane of the all-day row, and leaves out the hour labels that do not fit in it, such as 7:00 and 21:00 for the hours from 7 to 21. An item that starts before the exported hours shows its title, time and location from the top of what is left. With `ShowScrollMarks`, the marks of the time grid count the items outside the exported hours. The schedule has every day it has loaded, drawn yet or not, and the year view every month; `Weeks` and `Month` keep their size on the page, with their hidden counts. The current time line, today and the items of `DimPast` are drawn as shown, and the view on the page does not scroll.  
 The marks of the pointer and the focus, the range being selected, the preview of a drop and the faded look of the item being dragged are left out; an item that waits for the answer to its move is drawn where it is.  
 Classes, styles and `data-*` attributes are not exported: colors, lines and text formats are written as attributes, positions in pixels, gradients such as the stripes of `Tentative` items as shapes, and the HTML of the view as SVG text and shapes, so the SVG looks the same without the CSS and in apps such as Word. The language of the page goes in `xml:lang`, so a generic font such as `sans-serif` is the one of the page.  
 

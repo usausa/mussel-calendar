@@ -157,6 +157,36 @@ public sealed class CalendarExportTests : BunitContext
         Assert.Equal([(0d, 24d), (23d, 24d), (10d, 11d)], Hours());
     }
 
+    [Theory]
+    [InlineData(16, 30, 15, 17)]
+    [InlineData(16, 30, 30, 17)]
+    [InlineData(16, 30, 31, 18)]
+    [InlineData(16, 55, 5, 17)]
+    [InlineData(17, 0, 0, 18)]
+    [InlineData(22, 0, 240, 24)]
+    public async Task TheHoursEndWithTheLastItemWhateverTheStep(int hour, int minute, int length, int last)
+    {
+        var cut = Show(CalendarViewKind.Day, [Timed("a", Thursday, 9, 0, 30), Timed("b", Thursday, hour, minute, length)]);
+        foreach (var slot in new[] { 5, 15, 60 })
+        {
+            cut.Render(parameters => parameters.Add(static p => p.SlotMinutes, slot));
+            await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync());
+        }
+
+        Assert.Equal([(9d, last), (9d, last), (9d, last)], Hours());
+    }
+
+    [Fact]
+    public async Task TheHoursEndWithThoseOfTheViewWhenTheLastItemGoesOn()
+    {
+        var cut = Show(CalendarViewKind.Day, [Timed("a", Thursday, 9, 0, 30), Timed("b", Thursday, 17, 30, 90)]);
+        cut.Render(static parameters => parameters.Add(static p => p.StartHour, 8).Add(static p => p.EndHour, 18));
+
+        await cut.InvokeAsync(() => cut.Instance.ExportSvgAsync());
+
+        Assert.Equal([(9d, 18d)], Hours());
+    }
+
     [Fact]
     public async Task TheContentIsReadFromTheScriptFromItsStart()
     {
@@ -210,6 +240,22 @@ public sealed class CalendarExportTests : BunitContext
         await cut.InvokeAsync(() => cut.Instance.Pending);
 
         Assert.Equal([1, 0], months);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheDaysOfTheScheduleNotDrawnYetAreDrawnBeforeAnExportOrAPrint(bool print)
+    {
+        CalendarItem[] items = [.. Enumerable.Range(0, 600).Select(static x => Timed($"{x}", Thursday.AddDays(x / 20), 9, 0, 30))];
+        var cut = Show(CalendarViewKind.Schedule, items);
+        var days = new List<int>();
+        runtime.Module.Exporting = () => days.Add(cut.FindAll(".mc-schedule-day").Count);
+        Assert.Equal(3, cut.FindAll(".mc-schedule-day").Count);
+
+        await cut.InvokeAsync(() => print ? cut.Instance.PrintAsync() : cut.Instance.ExportSvgAsync());
+
+        Assert.Equal([30], days);
     }
 
     [Fact]

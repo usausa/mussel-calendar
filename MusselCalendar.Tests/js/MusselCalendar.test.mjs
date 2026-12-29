@@ -39,6 +39,16 @@ test('home and end skip the week number at the start of a row', () => {
     assert.equal(numbered('2026-11-18', 'End', 4), '2026-11-21');
 });
 
+test('home and end follow a day the cell does not show yet', () => {
+    const cell = { dataset: { date: '2026-12-31' }, cellIndex: 4 };
+    const from = (date, name) => targetOf(cell, { key: name, shiftKey: false }, date);
+    assert.equal(from('2027-01-02', 'Home'), '2026-12-27');
+    assert.equal(from('2027-01-03', 'Home'), '2027-01-03');
+    assert.equal(from('2027-01-05', 'End'), '2027-01-09');
+    assert.equal(from('2026-12-20', 'End'), '2026-12-26');
+    assert.equal(from('2027-01-05', 'ArrowRight'), '2027-01-06');
+});
+
 test('resource keys stop at the first and the last resource', () => {
     const ids = ['a', 'b', 'c'];
     assert.equal(neighborResource(ids, 'b', -1), 'a');
@@ -166,4 +176,96 @@ test('a small month moves the focus only while it has it', () => {
     } finally {
         delete globalThis.document;
     }
+});
+
+const smallMonth = (shown) => {
+    const handlers = {};
+    const calls = [];
+    const cells = new Map();
+    const show = (...dates) => {
+        cells.clear();
+        dates.forEach((date) => cells.set(date, { date }));
+    };
+    show(...shown);
+    const root = {
+        dataset: {},
+        addEventListener: (name, handler) => { handlers[name] = handler; },
+        removeEventListener: (name) => { delete handlers[name]; },
+        contains: (node) => (node !== null) && (node instanceof Element),
+        querySelector: (selector) => {
+            const date = /data-date="([^"]+)"/.exec(selector)?.[1];
+            return date === undefined ? { focus: () => { focused.push('tabindex'); } } : cells.has(date) ? { focus: () => { focused.push(date); } } : null;
+        }
+    };
+    const focused = [];
+    class Element {
+        constructor(date) {
+            this.dataset = { date };
+            this.cellIndex = 4;
+        }
+
+        closest() {
+            return this;
+        }
+    }
+    globalThis.Element = Element;
+    const cell = new Element(shown[0]);
+    globalThis.document = { activeElement: cell };
+    const month = attachMiniMonth(root, { invokeMethodAsync: (name, date) => new Promise((resolve, reject) => { calls.push({ name, date, resolve, reject }); }) });
+    const press = (key) => handlers.keydown({ target: cell, key, preventDefault: () => { } });
+    return { calls, cell, focused, handlers, month, press, show };
+};
+const answered = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+test('a refused month takes the keys back to the shown day', async () => {
+    const { calls, press, focused } = smallMonth(['2026-12-31']);
+    press('ArrowRight');
+    press('Enter');
+    assert.deepEqual(calls.map((call) => call.date), ['2027-01-01', '2027-01-01']);
+    calls[0].resolve();
+    await answered();
+    press('Enter');
+    assert.equal(calls[2].date, '2026-12-31');
+    assert.deepEqual(focused, []);
+});
+
+test('the keys go on from the day of the last key until its answer', async () => {
+    const { calls, press, focused, month, show } = smallMonth(['2026-12-31']);
+    press('ArrowRight');
+    press('ArrowRight');
+    show('2027-01-01', '2027-01-02');
+    calls[0].resolve();
+    await answered();
+    assert.deepEqual(focused, ['2027-01-02']);
+    month.focus();
+    assert.deepEqual(focused, ['2027-01-02', '2027-01-02']);
+    press('ArrowRight');
+    assert.equal(calls[2].date, '2027-01-03');
+    calls[1].resolve();
+    calls[2].reject(new Error('lost'));
+    await answered();
+    month.focus();
+    assert.equal(focused.at(-1), 'tabindex');
+});
+
+test('a click or a focus that leaves the small month forgets the day of the last key', () => {
+    const { calls, cell, handlers, press, month } = smallMonth(['2026-12-31']);
+    press('ArrowRight');
+    handlers.focusout({ relatedTarget: cell });
+    press('Enter');
+    handlers.focusout({ relatedTarget: null });
+    press('Enter');
+    press('ArrowRight');
+    handlers.click();
+    press('Enter');
+    assert.deepEqual(calls.map((call) => call.date), ['2027-01-01', '2027-01-01', '2026-12-31', '2027-01-01', '2026-12-31']);
+    month.dispose();
+    assert.deepEqual(Object.keys(handlers), []);
+});
+
+test('the scripts tell the zone of the browser once they are ready', () => {
+    const { month } = smallMonth(['2026-12-31']);
+    const { id, offset } = month.ready();
+    assert.equal(id, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    assert.equal(offset + new Date().getTimezoneOffset(), 0);
 });
