@@ -1,6 +1,9 @@
 namespace MusselCalendar.E2ETests;
 
+using System.Globalization;
 using System.Text.RegularExpressions;
+
+using Microsoft.Playwright;
 
 using static Microsoft.Playwright.Assertions;
 
@@ -32,6 +35,12 @@ public sealed class ZoneE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         await opened.ShowAsync("年");
 
         await Expect(opened.Page.Locator(".mussel-mini-month td[aria-current='date']").First).ToHaveAttributeAsync("data-date", today);
+        var year = Int32.Parse(today[..4], CultureInfo.InvariantCulture);
+        if ((mode == "server") && (year != DateTime.Today.Year))
+        {
+            await opened.Page.GetByRole(AriaRole.Button, new() { Name = year > DateTime.Today.Year ? "次へ" : "前へ" }).ClickAsync();
+        }
+
         await Expect(opened.Calendar.Locator("td[aria-current='date']")).ToHaveAttributeAsync("data-date", today);
     }
 

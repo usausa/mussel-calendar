@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, attachMiniMonth, changesAnItem, edgeAt, format, isMoveKey, minutesOf, nearestOutside, needsMore, neighborResource, outsideOf, placeIn, revealOf, targetOf, wholeDays } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
+import { addDays, addMonths, attachMiniMonth, changesAnItem, edgeAt, format, isMoveKey, minutesOf, moveBySlots, nearestOutside, needsMore, neighborResource, outsideOf, placeIn, placeInDay, revealOf, targetOf, wholeDays } from '../../MusselCalendar/wwwroot/MusselCalendar.js';
 
 const key = (date, name, cellIndex = 0, shiftKey = false) => targetOf({ dataset: { date }, cellIndex }, { key: name, shiftKey });
 
@@ -90,6 +90,24 @@ test('an item placed in the hours keeps its length and ends within them', () => 
     assert.equal(placeIn(1065, 60, 480, 1080), 1020);
     assert.equal(placeIn(420, 60, 480, 1080), 480);
     assert.equal(placeIn(600, 700, 480, 1080), 480);
+});
+
+test('a move adds whole slots to the time of an item', () => {
+    assert.deepEqual([0, 7, 8, 15, -7, -8, 60].map((distance) => moveBySlots(550, distance, 15)), [550, 550, 565, 565, 550, 535, 610]);
+    assert.equal(moveBySlots(-120, 30, 30), -90);
+});
+
+test('an item placed in a day keeps a slot on it', () => {
+    assert.deepEqual([-60, -45, 0, 1425, 1440].map((minute) => placeInDay(minute, 60, 15)), [-45, -45, 0, 1425, 1425]);
+    assert.deepEqual([-30, 0, 1440].map((minute) => placeInDay(minute, 15, 30)), [0, 0, 1410]);
+    assert.deepEqual([1400, 1440].map((minute) => placeInDay(minute, 60, 50)), [1400, 1400]);
+    assert.deepEqual([-30, 0, 30].map((minute) => placeInDay(minute, 15, 30, 540)), [0, 0, 30]);
+    assert.equal(placeInDay(1440, 60, 2880), 0);
+});
+
+test('an item with less than a slot on a day stays there when it is moved to the side', () => {
+    assert.deepEqual([1430, 1445].map((minute) => placeInDay(minute, 60, 15, 1430)), [1430, 1430]);
+    assert.deepEqual([-235, -250].map((minute) => placeInDay(minute, 240, 15, -235)), [-235, -235]);
 });
 
 test('an item that already goes out of the hours goes no further out', () => {

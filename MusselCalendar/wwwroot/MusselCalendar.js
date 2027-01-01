@@ -49,8 +49,10 @@ export const edgeAt = (offset, length, width) => {
     const edge = Math.min(width, length / 3);
     return offset < edge ? 'start' : offset >= length - edge ? 'end' : null;
 };
+export const moveBySlots = (from, distance, slot) => from + (Math.round(distance / slot) * slot);
 const within = (value, low, high) => Math.max(Math.min(value, high), low);
 export const placeIn = (minute, length, first, last, from = first) => within(minute, Math.min(first, from), Math.max(last, from + length) - length);
+export const placeInDay = (minute, length, slot, from = 0) => within(minute, Math.min(slot - length, 0, from), Math.max((Math.ceil(1440 / slot) - 1) * slot, from));
 export const wholeDays = (minutes) => Math.max(Math.ceil(minutes / 1440), 1);
 const ITEM_SELECTOR = '[data-id]';
 const afterLongPress = (run) => setTimeout(() => setTimeout(run, LATE_MOVE_WAIT), LONG_PRESS_DELAY - LATE_MOVE_WAIT);
@@ -436,7 +438,8 @@ class Calendar {
     }
 
     place(minute, length, from) {
-        return this.hidesHours ? placeIn(minute, length > 0 ? length : this.slot, this.firstMinute, this.lastMinute, from) : minute;
+        const kept = length > 0 ? length : this.slot;
+        return this.hidesHours ? placeIn(minute, kept, this.firstMinute, this.lastMinute, from) : placeInDay(minute, kept, this.slot, from);
     }
 
     dateAt(x, y) {
@@ -767,8 +770,9 @@ class Calendar {
         }
         if (d.kind === 'move-time') {
             const at = this.timeAt(p.x, p.y, (v) => v);
-            d.grab = at ? at.minutes - d.start : 0;
-            d.offset = at ? d.start - dayStart(at.column.element.dataset.date) : 0;
+            const base = at ? dayStart(at.column.element.dataset.date) : 0;
+            d.grab = at ? at.minutes - base : 0;
+            d.offset = at ? d.start - base : 0;
         } else if (d.kind === 'move-day') {
             d.grabDate = this.cellAt(p.x, p.y)?.dataset.date ?? null;
         } else if (d.kind === 'create-time') {
@@ -901,7 +905,7 @@ class Calendar {
             }
             const base = dayStart(at.column.element.dataset.date);
             const length = d.end - d.start;
-            const start = this.place(Math.round((at.minutes - d.grab - base) / this.slot) * this.slot, length, d.offset);
+            const start = this.place(moveBySlots(d.offset, at.minutes - base - d.grab, this.slot), length, d.offset);
             d.result = { start: base + start, end: base + start + length, allDay: false, resource: at.column.element.dataset.resource ?? null };
             this.showTime(at.column, start, start + length, d.look);
         } else if (d.kind === 'move-day') {

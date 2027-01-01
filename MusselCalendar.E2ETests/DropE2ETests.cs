@@ -283,6 +283,27 @@ public sealed class DropE2ETests(AppFixture app) : IClassFixture<AppFixture>, IA
         Assert.Equal("rgb(50, 116, 217)", look[0]);
     }
 
+    [Theory]
+    [InlineData("議事録の整理")]
+    [InlineData("誕生日")]
+    public async Task WhatIsPlacedBelowTheTimeGridGoesToTheLastSlotOfThePointedDay(string title)
+    {
+        var sample = await OpenAsync("server");
+        await sample.ShowAsync("週");
+        var column = sample.Calendar.Locator(".mc-column").Nth(3);
+        await Expect(column).ToBeVisibleAsync();
+        var date = await column.GetAttributeAsync("data-date");
+        await sample.Calendar.EvaluateAsync("root => { root.dataset.hourHeight = '10'; root.style.setProperty('--mussel-calendar-hour-height', '10px'); }");
+        var box = await column.BoundingBoxAsync() ?? throw new InvalidOperationException("The column is not shown.");
+        var body = await sample.Calendar.Locator(".mc-body").BoundingBoxAsync() ?? throw new InvalidOperationException("The time grid is not shown.");
+        Assert.True(box.Y + 240 < body.Y + body.Height - 10);
+
+        await sample.DropAsync(title == "誕生日" ? sample.Item(title) : sample.Source(title), box.X + (box.Width / 2), body.Y + body.Height - 5);
+
+        var item = sample.Calendar.Locator(".mc-event", new() { HasText = title }).First;
+        await Expect(item).ToHaveAttributeAsync("data-start", $"{date}T23:45:00");
+    }
+
     [Fact]
     public async Task ATwoDayTaskOnTheTimeGridIsClippedAtTheEndOfTheDayAndLandsInTheAllDayLane()
     {

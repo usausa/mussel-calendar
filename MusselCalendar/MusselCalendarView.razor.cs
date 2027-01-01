@@ -117,6 +117,8 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
 
     private int scheduleMisses;
 
+    private DateOnly? awaitedEnd;
+
     private bool pendingFit;
 
     [Inject]
@@ -392,7 +394,7 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
             case CalendarViewKind.Schedule:
                 schedule = CalendarLayout.BuildSchedule(shownItems, range);
                 drawnDays = CalendarLayout.KeepDrawn(known, drawnDays, schedule, ScheduleChunk);
-                if (schedule.Count > known.Count)
+                if ((awaitedEnd is null) && (schedule.Count > known.Count))
                 {
                     scheduleMisses = 0;
                 }
@@ -677,7 +679,19 @@ public sealed partial class MusselCalendarView : IAsyncDisposable
         schedule = CalendarLayout.BuildSchedule(shownItems, range);
         var kept = CalendarLayout.KeepDrawn(known, known.Count, schedule, 0);
         drawnDays = kept;
-        await ScheduleExtended.InvokeAsync(range).ConfigureAwait(true);
+        awaitedEnd = end;
+        try
+        {
+            await ScheduleExtended.InvokeAsync(range).ConfigureAwait(true);
+        }
+        finally
+        {
+            if (awaitedEnd == end)
+            {
+                awaitedEnd = null;
+            }
+        }
+
         if (scheduleEnd == end)
         {
             scheduleMisses = schedule.Count > known.Count ? 0 : scheduleMisses + 1;

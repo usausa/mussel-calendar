@@ -1467,6 +1467,90 @@ public sealed class MusselCalendarViewTests : BunitContext
     }
 
     [Fact]
+    public async Task TheScheduleStopsAlsoWhenTheAppEmptiesItsItemsWhileItIsTold()
+    {
+        var extended = new List<CalendarRange>();
+        IRenderedComponent<MusselCalendarView>? cut = null;
+        cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, [OnDay("first", Thursday)])
+            .Add(static p => p.ScheduleExtended, async range =>
+            {
+                extended.Add(range);
+                cut?.Render(static p => p.Add(static x => x.Items, []));
+                await Task.Yield();
+                cut?.Render(static p => p.Add(static x => x.Items, [OnDay("first", Thursday)]));
+            }));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+
+        for (var i = 0; i < 14; i++)
+        {
+            await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        }
+
+        Assert.Equal(12, extended.Count);
+        Assert.Null(cut.Find(".mc-schedule").GetAttribute("data-more"));
+        Assert.Equal(["first"], ScheduleTitles(cut));
+    }
+
+    [Fact]
+    public async Task AnEarlierAnswerDoesNotEndTheWaitOfTheScheduleForTheLastOne()
+    {
+        var answers = new List<TaskCompletionSource>();
+        var held = false;
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.Items, [OnDay("first", Thursday)])
+            .Add(static p => p.ScheduleExtended, _ =>
+            {
+                var answer = new TaskCompletionSource();
+                answers.Add(answer);
+                return held ? answer.Task : Task.CompletedTask;
+            }));
+        var bridge = new CalendarScriptBridge(cut.Instance);
+        for (var i = 0; i < 11; i++)
+        {
+            await cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        }
+
+        held = true;
+        var earlier = cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        var last = cut.InvokeAsync(bridge.OnScheduleEndAsync);
+        answers[^2].SetResult();
+        await earlier.ConfigureAwait(true);
+        cut.Render(static parameters => parameters.Add(static p => p.Items, []));
+        cut.Render(static parameters => parameters.Add(static p => p.Items, [OnDay("first", Thursday)]));
+        answers[^1].SetResult();
+        await last.ConfigureAwait(true);
+
+        Assert.Null(cut.Find(".mc-schedule").GetAttribute("data-more"));
+    }
+
+    [Fact]
+    public async Task TheScheduleCountsAfreshForItemsThatComeAfterTheAppFailedToLoadThem()
+    {
+        var fails = false;
+        var cut = Render<MusselCalendarView>(parameters => parameters
+            .Add(static p => p.View, CalendarViewKind.Schedule)
+            .Add(static p => p.Date, Thursday)
+            .Add(static p => p.ScheduleExtended, _ => fails ? Task.FromException(new InvalidOperationException()) : Task.CompletedTask));
+        for (var i = 0; i < 11; i++)
+        {
+            await cut.InvokeAsync(cut.Instance.OnScheduleEndAsync);
+        }
+
+        fails = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cut.InvokeAsync(cut.Instance.OnScheduleEndAsync));
+        fails = false;
+        cut.Render(static parameters => parameters.Add(static p => p.Items, [OnDay("first", Thursday)]));
+        await cut.InvokeAsync(cut.Instance.OnScheduleEndAsync);
+
+        Assert.Equal("true", cut.Find(".mc-schedule").GetAttribute("data-more"));
+    }
+
+    [Fact]
     public async Task TheScheduleGoesOnWhenItemsComeAfterItHasStopped()
     {
         var cut = Render<MusselCalendarView>(static parameters => parameters

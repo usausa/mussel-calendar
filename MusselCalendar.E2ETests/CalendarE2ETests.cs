@@ -285,6 +285,71 @@ public sealed class CalendarE2ETests(AppFixture app) : IClassFixture<AppFixture>
         await Expect(lunch).ToHaveAttributeAsync("data-end", start.AddHours(2).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
     }
 
+    [Fact]
+    public async Task AnItemOffTheSlotsKeepsItsTimeToTheSideAndMovesByWholeSlots()
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        await lunch.EvaluateAsync("element => element.scrollIntoView({ block: 'center' })");
+        var day = DateTime.ParseExact(await lunch.GetAttributeAsync("data-start") ?? string.Empty, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture).Date;
+        var hour = await sample.Calendar.Locator(".mc-column").First.EvaluateAsync<float>("column => column.getBoundingClientRect().height / 24");
+        await page.EvaluateAsync(
+            """
+            (start) => {
+                const proto = DotNet.DotNetObject.prototype;
+                const invoke = proto.invokeMethodAsync;
+                proto.invokeMethodAsync = function (name, ...args) {
+                    if (name === 'OnMoveAsync') {
+                        args[1] = start;
+                        proto.invokeMethodAsync = invoke;
+                    }
+                    return invoke.call(this, name, ...args);
+                };
+            }
+            """,
+            $"{day:yyyy-MM-dd}T12:10:00");
+        await DragDownAsync(page, lunch, hour);
+        await Expect(lunch).ToHaveAttributeAsync("data-start", $"{day:yyyy-MM-dd}T12:10:00");
+
+        await DragAsync(sample, lunch, sample.Calendar.Locator(".mc-column").Nth(4), hour / 2);
+        await Expect(lunch).Not.ToHaveAttributeAsync("data-start", $"{day:yyyy-MM-dd}T12:10:00");
+        await Expect(lunch).ToHaveAttributeAsync("data-start", new Regex("T12:10:00$"));
+        await Expect(lunch).ToHaveAttributeAsync("data-end", new Regex("T13:10:00$"));
+
+        await DragDownAsync(page, lunch, hour / 4);
+        await Expect(lunch).ToHaveAttributeAsync("data-start", new Regex("T12:25:00$"));
+        await Expect(lunch).ToHaveAttributeAsync("data-end", new Regex("T13:25:00$"));
+    }
+
+    [Theory]
+    [InlineData(false, 8, "T23:30:00")]
+    [InlineData(true, 40, "T00:30:00")]
+    public async Task AnItemDraggedPastTheTimeGridKeepsASlotOnThePointedDay(bool top, float offset, string time)
+    {
+        var sample = await OpenAsync("server");
+        var page = sample.Page;
+        await sample.ShowAsync("週");
+        var lunch = sample.Calendar.Locator(".mc-event", new() { HasText = "ランチ" }).First;
+        await Expect(lunch).ToBeVisibleAsync();
+        await lunch.EvaluateAsync("element => element.scrollIntoView({ block: 'center' })");
+        var day = await lunch.EvaluateAsync<string>("element => element.closest('.mc-column').dataset.date");
+        await sample.Calendar.EvaluateAsync("root => { root.dataset.slot = '30'; }");
+        var box = await lunch.BoundingBoxAsync() ?? throw new InvalidOperationException("The item is not shown.");
+        var body = await sample.Calendar.Locator(".mc-body").BoundingBoxAsync() ?? throw new InvalidOperationException("The time grid is not shown.");
+        var x = box.X + (box.Width / 2);
+
+        await page.Mouse.MoveAsync(x, box.Y + offset);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, top ? body.Y + 1 : body.Y + body.Height - 1, new() { Steps = 5 });
+        await page.WaitForFunctionAsync("top => { const body = document.querySelector('.mc-body'); return top ? body.scrollTop === 0 : body.scrollTop + body.clientHeight >= body.scrollHeight - 1; }", top);
+        await page.Mouse.UpAsync();
+
+        await Expect(lunch).ToHaveAttributeAsync(top ? "data-end" : "data-start", day + time);
+    }
+
     [Theory]
     [InlineData("blur")]
     [InlineData("buttons")]
